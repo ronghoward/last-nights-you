@@ -12,9 +12,16 @@ var _ui := CanvasLayer.new()
 var _overlay: Control
 var _curtain := ColorRect.new()
 var _backdrop: Node3D
+## Frame-time readout, off unless DREAMHOUSE_FPS=1: the game's own numbers,
+## because a headless run cannot see the GPU.
+var _fps_on := false
+var _fps_frames := 0
+var _fps_time := 0.0
+var _fps_worst := 0.0
 
 
 func _ready() -> void:
+	_fps_on = OS.get_environment("DREAMHOUSE_FPS") == "1"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ui.layer = 10
 	add_child(_ui)
@@ -28,6 +35,19 @@ func _ready() -> void:
 	_apply_settings()
 	get_window().size_changed.connect(_scale_rendering)
 	show_title()
+
+
+func _process(delta: float) -> void:
+	if not _fps_on:
+		return
+	_fps_frames += 1
+	_fps_time += delta
+	_fps_worst = maxf(_fps_worst, delta)
+	if _fps_time >= 2.0:
+		print("FPS: %.1f fps, median frame %.2f ms, worst %.2f ms" % [_fps_frames / _fps_time, 1000.0 * _fps_time / _fps_frames, 1000.0 * _fps_worst])
+		_fps_frames = 0
+		_fps_time = 0.0
+		_fps_worst = 0.0
 
 
 func show_title() -> void:
@@ -209,13 +229,17 @@ func _scale_rendering() -> void:
 		view.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		view.scaling_3d_scale = scale
 		view.mesh_lod_threshold = 0.5
-		view.positional_shadow_atlas_size = 8192
-		RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
-		RenderingServer.environment_set_sdfgi_ray_count(RenderingServer.ENV_SDFGI_RAY_COUNT_64)
+		# 8K atlas with soft-high filtering is the most expensive shadow setting
+		# there is; 4K with soft-medium is indistinguishable under the fog and
+		# halves the shadow pass.
+		view.positional_shadow_atlas_size = 4096
+		RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
+		RenderingServer.environment_set_sdfgi_ray_count(RenderingServer.ENV_SDFGI_RAY_COUNT_32)
 		RenderingServer.environment_set_sdfgi_frames_to_converge(RenderingServer.ENV_SDFGI_CONVERGE_IN_15_FRAMES)
 		# The strip lights flicker: bounced light has to keep up with them.
 		RenderingServer.environment_set_sdfgi_frames_to_update_light(RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_2_FRAMES)
-		RenderingServer.environment_set_volumetric_fog_volume_size(160, 128)
+		# 160x128 fog slices are heavy; 128x96 keeps the shafts and the lantern cone.
+		RenderingServer.environment_set_volumetric_fog_volume_size(128, 96)
 		RenderingServer.environment_set_volumetric_fog_filter_active(true)
 	else:
 		view.positional_shadow_atlas_size = 4096

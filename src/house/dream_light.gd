@@ -55,7 +55,9 @@ static func adjust(env: Environment, settings: Dictionary, cats_eyes: bool) -> v
 	env.sdfgi_probe_bias = 1.1
 
 	env.ssr_enabled = detailed
-	env.ssr_max_steps = 96
+	# 96 steps was a showroom number: in a dim pit the reflections barely read,
+	# so the march is cut to the steps that still show. The biggest single win.
+	env.ssr_max_steps = 32
 	env.ssr_fade_in = 0.12
 	env.ssr_fade_out = 2.5
 	env.ssr_depth_tolerance = 0.25
@@ -65,8 +67,10 @@ static func adjust(env: Environment, settings: Dictionary, cats_eyes: bool) -> v
 	env.ssao_intensity = 2.2
 	env.ssao_detail = 0.6
 	env.ssao_light_affect = 0.15
+	# SSIL at radius 4 is invisible in these dark rooms; the cheaper radius
+	# keeps the contact darkening without the wide march.
 	env.ssil_enabled = detailed
-	env.ssil_radius = 4.0
+	env.ssil_radius = 1.5
 	env.ssil_intensity = 0.9
 
 	# Haze that the lamps light from inside: shafts under each strip light,

@@ -185,7 +185,8 @@ func _build_room(room: Vector2i) -> Node3D:
 	# Shafts of light hanging under each strip, and plenty of bounce.
 	lamp.light_volumetric_fog_energy = 0.9
 	lamp.light_indirect_energy = 1.25
-	lamp.shadow_blur = 1.4
+	# A wide blur is a wide penumbra to compute; 0.8 reads the same under fog.
+	lamp.shadow_blur = 0.8
 	lamp.set_meta(&"energy", lamp.light_energy)
 	lamp.set_meta(&"flicker", rng.randf_range(0.0, TAU))
 	_lamps[room] = lamp

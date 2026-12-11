@@ -218,3 +218,10 @@
 **Context**: Release/publish step after jump fix and MetalFX enablement.
 
 ---
+## MetalFX gate fix verified
+**Timestamp**: 2026-12-11T19:05:00Z
+**User Input**: "still working?"
+**AI Response**: Found and fixed a real bug in the MetalFX gate: it checked DisplayServer.get_name() == "metal", but that returns "macOS" (the display server), never "metal" (the rendering driver), so the gate never fired and the game silently used FSR on Apple Silicon. Fixed to query RenderingServer.get_current_rendering_driver_name(). Verified live on the M5 Max: gate now reports driver=metal, vendor=Apple, api=4.0, want=true, and the viewport is set to MetalFX Temporal (mode=4, TAA and MSAA off). Full GUT suite 65/65, boot clean, committed and pushed (9684369).
+**Context**: Follow-up to the MetalFX enablement; the repo is now public at github.com/ronghoward/last-nights-you.
+
+---
