@@ -211,3 +211,10 @@
 **Context**: Post-CR5 follow-up: jump regression fix and rendering upgrade.
 
 ---
+## GitHub publish
+**Timestamp**: 2026-12-11T18:35:00Z
+**User Input**: "Can you create a new github project and publish both Windows and Mac versions"
+**AI Response**: Created private repo ronghoward/last-nights-you, initialized git (initial commit 9cdc176, 479 files), pushed main. Re-exported both builds from current source (macOS LastNightsYou.zip 60.8MB universal; Windows LastNightsYou.exe 109MB PE32+ x86-64) and published GitHub release v2.0.0 with both assets attached.
+**Context**: Release/publish step after jump fix and MetalFX enablement.
+
+---

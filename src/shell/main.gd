@@ -234,12 +234,13 @@ func _scale_rendering() -> void:
 
 ## MetalFX needs an Apple GPU with Metal 3 and the Forward+ renderer; on every
 ## other machine the FSR paths above stay. Godot falls back on its own if the
-## driver disagrees, but checking keeps the intent in the code.
+## driver disagrees, but checking keeps the intent in the code. The rendering
+## driver is the engine's Metal backend, not the display server's name.
 func _wants_metalfx() -> bool:
-	if OS.get_name() != "macOS" or DisplayServer.get_name() != "metal":
-		return false
-	return RenderingServer.get_video_adapter_vendor() == "Apple" and \
-		RenderingServer.get_video_adapter_api_version() >= "3.0"
+	return OS.get_name() == "macOS" \
+		and RenderingServer.get_current_rendering_driver_name() == "metal" \
+		and RenderingServer.get_video_adapter_vendor() == "Apple" \
+		and RenderingServer.get_video_adapter_api_version() >= "3.0"
 
 
 func _show(next: Control) -> void:
