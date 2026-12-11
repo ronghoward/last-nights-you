@@ -1,0 +1,25 @@
+# macOS
+.DS_Store
+
+# Windows
+Thumbs.db
+desktop.ini
+
+# Godot 4
+.godot/
+/android/
+*.translation
+export_presets.cfg.bak
+
+# Build output
+/build/
+/exports/
+*.dmg
+*.exe
+*.pck
+*.zip
+
+# Editors / local tooling
+.vscode/
+.idea/
+.claude/settings.local.json
