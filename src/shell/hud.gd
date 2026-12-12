@@ -14,6 +14,10 @@ var _hint_panel := PanelContainer.new()
 var _title := UiKit.label("", 64, UiKit.GOLD)
 var _subtitle := UiKit.label("", 25)
 var _warning := UiKit.label("", 28, UiKit.DANGER)
+## What the Tall One says: always subtitled, low on the screen.
+var _voice := UiKit.label("", 26, Color(0.86, 0.84, 0.80))
+var _voice_time := 0.0
+var _glitch := 0.0
 var _hint_time := 0.0
 var _warning_time := 0.0
 var _key_pulse := 0.0
@@ -52,6 +56,8 @@ func _ready() -> void:
 	_place(root, _title, 0.26, 0.36)
 	_place(root, _subtitle, 0.37, 0.48)
 	_place(root, _warning, 0.15, 0.2)
+	_place(root, _voice, 0.86, 0.94)
+	_voice.add_theme_constant_override(&"outline_size", 12)
 	_black.color = Color(0.0, 0.0, 0.0, 0.0)
 	root.add_child(_black)
 	_fill(_black)
@@ -79,6 +85,18 @@ func hint(text: String, seconds: float) -> void:
 	_hint.text = text
 	_hint_time = seconds
 	_hint_panel.visible = true
+
+
+## The Tall One's words, held for `seconds`.
+func subtitle(text: String, seconds: float) -> void:
+	_voice.text = text
+	_voice_time = seconds
+
+
+## A torn moment when it speaks about the game itself (none with Reduce flashing).
+func glitch() -> void:
+	if not Store.settings.reduce_flashing:
+		_glitch = 0.3
 
 
 func is_hinting() -> bool:
@@ -130,6 +148,12 @@ func _process(delta: float) -> void:
 	_hint_panel.visible = _hint_time > 0.0
 	_warning_time -= delta
 	_warning.visible = _warning_time > 0.0
+	_voice_time -= delta
+	_voice.visible = _voice_time > 0.0
+	if _voice.visible and not Store.settings.reduce_flashing:
+		_voice.position.x = randf_range(-1.5, 1.5)
+	_glitch = maxf(0.0, _glitch - delta)
+	_view.position.x = randf_range(-24.0, 24.0) if _glitch > 0.0 else 0.0
 	_key_pulse = move_toward(_key_pulse, 0.0, delta)
 	var suspicion := night.highest_suspicion()
 	_eye = lerpf(_eye, suspicion, 1.0 - exp(-delta * 10.0))

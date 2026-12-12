@@ -18,6 +18,8 @@ var hints: Dictionary[StringName, bool] = {}
 ## Habits already bought this morning, so they leave the table.
 var bought: Array[StringName] = []
 var stats := {"time": 0.0, "caught": 0, "insight": 0, "deaths": 0}
+## What the Tall One has learned of you this week.
+var memory := HabitMemory.new()
 
 
 static func begin(new_seed: int, is_gentle: bool) -> RunState:

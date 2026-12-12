@@ -7,6 +7,8 @@ const CAUGHT_PAUSE := 2.6
 var run: RunState
 var night: Night
 var screen: Control
+## Notices about the game itself, for the Tall One's lines (whole session).
+var meta := MetaWatcher.new()
 
 var _ui := CanvasLayer.new()
 var _overlay: Control
@@ -33,6 +35,7 @@ func _ready() -> void:
 	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(_curtain)
 	_apply_settings()
+	add_child(meta)
 	get_window().size_changed.connect(_scale_rendering)
 	show_title()
 
@@ -78,6 +81,7 @@ func start_night() -> void:
 	night.process_mode = Node.PROCESS_MODE_PAUSABLE
 	night.add_to_group(&"sound_space")
 	night.setup(run)
+	night.meta = meta
 	night.escaped.connect(_on_escaped)
 	night.caught.connect(_on_caught)
 	add_child(night)

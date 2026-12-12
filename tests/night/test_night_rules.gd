@@ -65,7 +65,9 @@ func test_damaged_saves_are_refused() -> void:
 	var gen := func(rng: RandomNumberGenerator, _size: float) -> Dictionary:
 		var data := SaveCodec.encode_run(Gen.run(rng, 0.3))
 		var inner: Dictionary = data
-		var key: Variant = inner.keys()[rng.randi_range(0, inner.size() - 1)]
+		# A damaged memory is forgotten rather than refused (M4): damage the rest.
+		var keys := inner.keys().filter(func(k: Variant) -> bool: return k != "memory")
+		var key: Variant = keys[rng.randi_range(0, keys.size() - 1)]
 		if rng.randf() < 0.5:
 			inner.erase(key)
 		else:

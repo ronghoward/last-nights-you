@@ -88,7 +88,7 @@ func _physics_process(delta: float) -> void:
 		_take_night_shots()
 		if options.trace == "1" and Engine.get_physics_frames() % 30 == 0:
 			print("%.1f me %s climb %s step %d/%d next %s driven %s vel %s" % [night.time, night.player.position.snappedf(0.1), night.player.climbing != null, step, route.size(),
-				route[step].snappedf(0.1) if step < route.size() else Vector3.INF, night.player.driver.is_valid(), night.player.velocity.snappedf(0.1)])
+				route[step].snappedf(0.1) if step < route.size() else Vector3.INF, night.player.driver.is_valid(), night.player.velocity.snappedf(0.1)] + " vent %s crouch %s floor %s frozen %s" % [night.player.in_vent(), night.player.crouching, night.player.is_on_floor(), night.player.frozen])
 		_still = _still + delta if night.player.position.distance_to(_last_progress) < 0.05 else 0.0
 		_last_progress = night.player.position
 		if night.time > STUCK_AFTER or _still > 30.0:
@@ -188,7 +188,7 @@ func _climb(player: Player, order: Dictionary) -> Dictionary:
 
 func _follow(player: Player, goal: Vector3, order: Dictionary) -> void:
 	# Part way up a ramp the planner would snap back to its foot: keep going.
-	var on_ramp := not route.is_empty() and absf(player.position.y - HouseLayout.floor_y(HouseLayout.level_at(player.position.y))) > 0.1 and player.is_on_floor()
+	var on_ramp := not route.is_empty() and player.is_on_floor() and (absf(player.position.y - HouseLayout.floor_y(HouseLayout.level_at(player.position.y))) > 0.1 or night.nav.is_over_gap(player.position))
 	if (repath <= 0.0 and not on_ramp) or route.is_empty() or route[-1].distance_to(goal) > 1.0:
 		repath = 1.0
 		route = night.nav.path(player.position, goal)

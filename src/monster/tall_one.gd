@@ -1,0 +1,412 @@
+class_name TallOne
+extends Node3D
+## The Tall One in the world: it arrives, hears, sees, moves along NavGraph
+## routes (doors, ladders, ramps, vents, drops), checks hideouts and catches
+## (monster rules SP, H, V, C, HD, VM). Its mind is MonsterBrain; its body TallBody.
+
+signal caught_player(player_id: int)
+
+const ARRIVE := 20.0
+const GENTLE_ARRIVE := 35.0
+const CLIMB := 1.8
+const CRAWL := 1.4
+const DROP := 7.0
+const REACH := 1.6
+const VENT_REACH := 1.2
+const CATCH_ANGLE := deg_to_rad(70.0)
+const GRACE := 3.0
+const HEAD := 2.6
+const REPLAN := 1.5
+const CHECK_RANGE := 4.0
+const CHECK_TIME := 2.5
+const CHECK_EVERY := 40.0
+const HIDE_MEMORY := 30.0
+
+var nav: NavGraph
+var layout: HouseLayout
+var memory: HabitMemory
+var log := RouteLog.new()
+var brain: MonsterBrain
+var body := TallBody.new()
+var gentle := false
+var present := false
+var yaw := 0.0
+## {id: {pos, eye, flags, yaw, beam, hideout_pos (or INF), grace}} from Night each tick.
+var targets: Dictionary = {}
+var time := 0.0
+
+var _rng := RandomNumberGenerator.new()
+var _noises: Array[Dictionary] = []
+var _route := PackedVector3Array()
+var _step := 0
+var _routed_to := Vector3.INF
+var _stuck_time := 0.0
+var _stuck_from := Vector3.ZERO
+var _replans := 0
+var _hide_heard := {}
+var _checking := -1
+var _check_time := 0.0
+var _last_check := -CHECK_EVERY
+var _checked: Dictionary[int, bool] = {}
+var _crawling := false
+var _step_sound := 0.0
+
+
+func setup(new_nav: NavGraph, new_layout: HouseLayout, new_memory: HabitMemory, is_gentle: bool, seed_value: int) -> void:
+	nav = new_nav
+	layout = new_layout
+	memory = new_memory if new_memory else HabitMemory.new()
+	gentle = is_gentle
+	brain = MonsterBrain.new(seed_value)
+	brain.gentle = gentle
+	_rng.seed = seed_value
+	add_child(body)
+	visible = false
+
+
+## A noise a player made: Night forwards every Player.noise_made here.
+func hear(player_id: int, kind: StringName, at: Vector3, loudness: float) -> void:
+	_noises.append({"player_id": player_id, "kind": kind, "at": at, "loudness": loudness})
+	if kind == &"hide":
+		_hide_heard[player_id] = {"at": at, "time": time}
+
+
+func set_targets(new_targets: Dictionary) -> void:
+	targets = new_targets
+
+
+## How much pressure it puts on someone at `pos`, 0 to 1 (Hud heartbeat).
+func pressure_on(pos: Vector3) -> float:
+	if not present:
+		return 0.0
+	var close := 1.0 - clampf(pos.distance_to(position) / 20.0, 0.0, 1.0)
+	var hunting := 1.0 if brain.state in [MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF] else 0.5
+	return clampf(close * hunting + brain.alert * 0.3, 0.0, 1.0)
+
+
+func head_position() -> Vector3:
+	return body.head_position() if body.is_inside_tree() else position + Vector3(0, HEAD, 0)
+
+
+func _physics_process(delta: float) -> void:
+	time += delta
+	for id: int in targets:
+		log.sample(id, time, targets[id].pos, targets[id].flags)
+	if not present:
+		if time >= (GENTLE_ARRIVE if gentle else ARRIVE):
+			_arrive()
+		_noises.clear()
+		return
+	var senses := _sense()
+	var before := brain.state
+	brain.update(delta, senses)
+	if brain.state != before:
+		_on_state(before)
+	_plan()
+	_act(delta)
+	_check_hideouts(delta)
+	_try_catch()
+	_animate(delta)
+
+
+## Arrives in the open room farthest by route from every player, on another floor if it can (SP3).
+func _arrive() -> void:
+	var best := Vector3.ZERO
+	var best_score := -1.0
+	var their_floors := {}
+	for id: int in targets:
+		their_floors[HouseLayout.level_at((targets[id].pos as Vector3).y)] = true
+	for room in layout.open_rooms(nav.size):
+		var spot := _free_point(HouseLayout.room_centre(room))
+		if spot == Vector3.INF:
+			continue
+		var score := INF
+		for id: int in targets:
+			score = minf(score, spot.distance_to(targets[id].pos))
+		score += 0.0 if their_floors.has(room.z) else 30.0
+		if score > best_score and _rng.randf() < 0.6:
+			best_score = score
+			best = spot
+	position = best
+	present = true
+	visible = true
+	Sound.play(&"scream", -24.0, 0.7)
+
+
+func _sense() -> Dictionary:
+	var heard: Array = []
+	var listening := brain.state == MonsterBrain.State.LISTEN
+	for noise in _noises:
+		var at: Vector3 = noise.at
+		var straight := at.distance_to(position)
+		if straight > noise.loudness * Senses.HEAR * Senses.LISTEN_BONUS * 2.0:
+			continue
+		var target: Dictionary = targets.get(noise.player_id, {})
+		var flags: int = target.get("flags", 0)
+		var hiding: bool = (flags & Player.HIDDEN_FLAG) != 0 and noise.kind != &"hide"
+		var in_vent := (flags & Player.VENT_FLAG) != 0
+		var route := nav.route_distance(position, at, true)
+		var strength := Senses.hearing(position, at, noise.loudness, route, hiding, listening, in_vent)
+		if strength > 0.0:
+			heard.append({"player_id": noise.player_id, "at": at, "strength": strength, "kind": noise.kind})
+	_noises.clear()
+	var seen: Array = []
+	var beam_seen := {}
+	var dazzled := -1
+	var eye := head_position()
+	for id: int in targets:
+		var target: Dictionary = targets[id]
+		var flags: int = target.flags
+		var their_eye: Vector3 = target.eye
+		var hidden := (flags & Player.HIDDEN_FLAG) != 0
+		var moving := (flags & Player.RUN_FLAG) != 0
+		var strength := 0.0
+		if not hidden and their_eye.distance_to(eye) <= Senses.LIT_RANGE * 1.3:
+			strength = Senses.sight(eye, yaw, their_eye, _clear(eye, their_eye), (flags & Player.CROUCH_FLAG) != 0, moving, false, false)
+		if strength > 0.0:
+			var look := Vector3(sin(float(target.yaw) + PI), 0, cos(float(target.yaw) + PI))
+			var to_me := (eye - their_eye) * Vector3(1, 0, 1)
+			seen.append({"player_id": id, "pos": target.pos, "strength": strength, "distance": their_eye.distance_to(eye),
+				"facing": look.angle_to(to_me.normalized()) if to_me.length() > 0.01 else 0.0})
+		var beam: Dictionary = target.get("beam", {})
+		if beam.get("lit", false):
+			if Senses.beam_on_face(beam, eye) and _clear(beam.origin, eye):
+				dazzled = id
+			elif beam_seen.is_empty():
+				var points := Senses.beam_points(beam)
+				for i in range(0, points.size(), 3):
+					var to := points[i] - eye
+					if to.length() <= Senses.BEAM_RANGE and Senses.in_view(yaw, to) and _clear(eye, points[i]):
+						beam_seen = {"player_id": id, "origin": beam.origin}
+						break
+	var senses := {"heard": heard, "seen": seen, "beam_seen": beam_seen, "beam_on_face": dazzled, "pos": position,
+		"arrived": _route.is_empty() or _step >= _route.size()}
+	senses.roam_goal = _roam_goal()
+	senses.search_spot = _free_point(brain.last_known + Vector3(_rng.randf_range(-4.0, 4.0), 0, _rng.randf_range(-4.0, 4.0))) if brain.last_known != Vector3.INF else senses.roam_goal
+	senses.intercept = _intercept()
+	senses.ambush_spot = _ambush_spot()
+	return senses
+
+
+func _clear(from: Vector3, to: Vector3) -> bool:
+	if not is_inside_tree():
+		return true
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## Where to wander: a room you favour (memory), or anywhere, near your floor on night 1.
+func _roam_goal() -> Vector3:
+	var rooms := memory.places_to_check(8)
+	var room: Vector3i
+	if not rooms.is_empty() and _rng.randf() < 0.7:
+		room = rooms[_rng.randi_range(0, rooms.size() - 1)]
+	else:
+		var open := layout.open_rooms(nav.size)
+		room = open[_rng.randi_range(0, open.size() - 1)]
+	if not HouseLayout.is_open(room, nav.size):
+		room = HouseLayout.room_at(position)
+	var spot := _free_point(HouseLayout.room_centre(room))
+	return spot if spot != Vector3.INF else position
+
+
+## Ahead of its target, where it is likely heading (CU): 8 m along its facing.
+func _intercept() -> Vector3:
+	var target: Dictionary = targets.get(brain.target_id, {})
+	if target.is_empty():
+		return Vector3.INF
+	var look := Vector3(sin(float(target.yaw) + PI), 0, cos(float(target.yaw) + PI))
+	return _free_point(target.pos + look * 8.0)
+
+
+## The top of a link or vent you have used on two nights, if near (AM).
+func _ambush_spot() -> Vector3:
+	for link in nav.links():
+		if int(link.id) in memory.favourite_links() and (link.b as Vector3).distance_to(position) < 25.0:
+			return link.b
+	return Vector3.INF
+
+
+func _free_point(around: Vector3) -> Vector3:
+	for attempt in 8:
+		var spot := around + Vector3(_rng.randf_range(-1.5, 1.5), 0, _rng.randf_range(-1.5, 1.5)) * attempt * 0.5
+		spot.y = HouseLayout.floor_y(HouseLayout.level_at(around.y))
+		if nav.is_free(spot) and not nav.is_over_gap(spot):
+			return spot
+	return Vector3.INF
+
+
+func _on_state(before: MonsterBrain.State) -> void:
+	_routed_to = Vector3.INF
+	if brain.state == MonsterBrain.State.FROZEN:
+		Sound.play_at(&"wake", head_position(), -4.0)
+	elif brain.state == MonsterBrain.State.CHASE and before != MonsterBrain.State.CUT_OFF:
+		Sound.play_at(&"caught", head_position(), -6.0)
+
+
+func _plan() -> void:
+	var goal := brain.goal
+	if goal == Vector3.INF or brain.speed() <= 0.0:
+		return
+	if _routed_to != Vector3.INF and goal.distance_to(_routed_to) < REPLAN and _step < _route.size():
+		return
+	var drops := brain.state in [MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF, MonsterBrain.State.AMBUSH]
+	_route = nav.path(position, goal, drops)
+	_step = 1 if _route.size() > 1 else 0
+	_routed_to = goal
+
+
+## Walks the route: climbs, crawls and drops where the route leaves the floor.
+func _act(delta: float) -> void:
+	var speed := brain.speed()
+	var moved := 0.0
+	var left := delta
+	_crawling = false
+	while _step < _route.size() and speed > 0.0 and left > 0.0:
+		var next := _route[_step]
+		var to := next - position
+		var pace := speed
+		if _is_duct(position) or _is_duct(next):
+			pace = CRAWL * (MonsterBrain.GENTLE_SPEED if gentle else 1.0)
+			_crawling = true
+		elif absf(to.y) > 0.3:
+			pace = DROP if to.y < -1.0 and _is_drop(next) else CLIMB
+		var reach := pace * left
+		if Vector2(to.x, to.z).length() > 0.05:
+			yaw = lerp_angle(yaw, atan2(to.x, to.z), 1.0 - exp(-delta * 8.0))
+		if to.length() <= reach:
+			position = next
+			moved += to.length()
+			left -= to.length() / pace
+			_step += 1
+		else:
+			position += to.normalized() * reach
+			moved += reach
+			left = 0.0
+	body.moved = moved
+	# Never stuck (SP5): re-plan, and in the end slip ahead unseen.
+	_stuck_time += delta
+	if _stuck_time >= 3.0:
+		if position.distance_to(_stuck_from) < 0.3 and _step < _route.size():
+			_replans += 1
+			_routed_to = Vector3.INF
+			if _replans >= 3 and not _watched():
+				position = _route[mini(_step, _route.size() - 1)]
+				_replans = 0
+		else:
+			_replans = 0
+		_stuck_time = 0.0
+		_stuck_from = position
+	_step_sound -= moved
+	if _step_sound <= 0.0 and moved > 0.0:
+		_step_sound = 1.4 if not _crawling else 0.7
+		Sound.play_at(&"vent_bang" if _crawling else &"wet_step", position, -10.0 if _crawling else -14.0)
+
+
+func _is_duct(at: Vector3) -> bool:
+	var above := at.y - HouseLayout.floor_y(HouseLayout.level_at(at.y))
+	return absf(above - HouseLayout.VENT_Y) < 0.05 or (above > HouseLayout.VENT_Y + 0.05 and above < HouseLayout.HEIGHT - 0.5)
+
+
+func _is_drop(at: Vector3) -> bool:
+	return nav.is_free(at) and not _is_duct(at)
+
+
+func _watched() -> bool:
+	for id: int in targets:
+		var their_eye: Vector3 = targets[id].eye
+		if their_eye.distance_to(position) < 20.0 and _clear(their_eye, head_position()):
+			return true
+	return false
+
+
+## Hideout checks (HD1-HD5): breathing, scraping for 2.5 s, then it opens it.
+func _check_hideouts(delta: float) -> void:
+	if _checking >= 0:
+		_check_time += delta
+		var target: Dictionary = targets.get(_checking, {})
+		if target.is_empty() or (int(target.flags) & Player.HIDDEN_FLAG) == 0:
+			_checking = -1
+			return
+		if _check_time >= CHECK_TIME:
+			var id := _checking
+			_checking = -1
+			caught_player.emit(id)
+			_after_catch()
+		return
+	if time - _last_check < CHECK_EVERY:
+		return
+	for id: int in targets:
+		var target: Dictionary = targets[id]
+		var spot: Vector3 = target.get("hideout_pos", Vector3.INF)
+		if spot == Vector3.INF or spot.distance_to(position) > CHECK_RANGE:
+			continue
+		var heard: Dictionary = _hide_heard.get(id, {})
+		var recent := not heard.is_empty() and time - float(heard.time) < HIDE_MEMORY and (heard.at as Vector3).distance_to(spot) < 2.0
+		var remembered := int(target.get("hideout_id", -1)) in memory.hideouts_used and not _checked.has(int(target.get("hideout_id", -1)))
+		if recent or remembered:
+			_checking = id
+			_check_time = 0.0
+			_last_check = time
+			_checked[int(target.get("hideout_id", -1))] = true
+			Sound.play_at(&"rasp", spot, -6.0)
+			return
+
+
+## Catching (C1-C2): close, in front, nothing between, not hidden (unless it saw you go into a vent).
+func _try_catch() -> void:
+	var eye := head_position()
+	for id: int in targets:
+		var target: Dictionary = targets[id]
+		if float(target.get("grace", 0.0)) > 0.0:
+			continue
+		var flags: int = target.flags
+		var in_vent := (flags & Player.VENT_FLAG) != 0
+		var hunting := brain.state in [MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF] and brain.target_id == id
+		if (flags & Player.HIDDEN_FLAG) != 0 and not (in_vent and hunting):
+			continue
+		var pos: Vector3 = target.pos
+		var reach := VENT_REACH if in_vent else REACH
+		var flat := Vector2(pos.x - position.x, pos.z - position.z)
+		if flat.length() > reach or absf(pos.y - position.y) > 1.5:
+			continue
+		if flat.length() > 0.3 and absf(Vector2(sin(yaw), cos(yaw)).angle_to(flat)) > CATCH_ANGLE:
+			continue
+		if not in_vent and not _clear(eye, target.eye):
+			continue
+		caught_player.emit(id)
+		_after_catch()
+		return
+
+
+## Walks off, so a partner waking nearby is not caught at once (C3).
+func _after_catch() -> void:
+	brain.alert = 0.3
+	brain.state = MonsterBrain.State.SEARCH
+	var far := _roam_goal()
+	brain.goal = far
+	_routed_to = Vector3.INF
+
+
+func _animate(_delta: float) -> void:
+	rotation.y = yaw
+	var stance := &"stand"
+	var mouth := 0.04
+	match brain.state:
+		MonsterBrain.State.LISTEN, MonsterBrain.State.FROZEN:
+			stance = &"listen"
+			mouth = 0.12
+		MonsterBrain.State.STALK, MonsterBrain.State.AMBUSH:
+			stance = &"stalk"
+		MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF:
+			stance = &"run"
+			mouth = 0.4
+	if _crawling:
+		stance = &"crawl"
+	body.stance = stance
+	body.mouth = mouth
+	# Folded small to fit the ducts.
+	var fold := 0.42 if _crawling else 1.0
+	body.scale = body.scale.lerp(Vector3.ONE * fold, 0.15)
+	var target: Dictionary = targets.get(brain.target_id, {})
+	body.focus_point = target.eye if not target.is_empty() and brain.alert > 0.3 else Vector3.INF

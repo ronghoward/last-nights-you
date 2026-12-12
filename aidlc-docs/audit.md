@@ -564,3 +564,11 @@
 **Context**: Release deferred until unit 2 is wired and tested; unit 1 commit proceeds locally.
 
 ---
+
+## Release request (repeated)
+**Timestamp**: 2026-12-13T01:30:00Z
+**User Input**: "Push a new release to github"
+**AI Response**: "The Tall One is now wired in and tested (54 tests passing; autopilot nights escaping with the monster active). Committing unit 2, exporting macOS and Windows builds, merging cr6-floors-coop into main, tagging v2.1.0 and publishing the GitHub release."
+**Context**: Release v2.1.0 (CR6 units 1-2 plus vents). Units 3 (lobby) and 4 (co-op) not yet built.
+
+---

@@ -4,7 +4,8 @@ extends RefCounted
 
 ## 2: the ball pit. Older routes would lead through its walls.
 ## 3: routes remember the floor height of every step.
-## 4: three floors, and no past selves: routes are no longer kept.
+## 4: three floors, and no past selves: routes are no longer kept. The Tall
+##    One's memory rides along; a damaged memory is forgotten, not refused.
 const VERSION := 4
 const STATS: Array[String] = ["time", "caught", "insight", "deaths"]
 
@@ -19,6 +20,7 @@ static func encode_run(run: RunState) -> Dictionary:
 		"hints": run.hints.keys().map(func(id: StringName) -> String: return String(id)),
 		"bought": run.bought.map(func(id: StringName) -> String: return String(id)),
 		"stats": run.stats.duplicate(),
+		"memory": run.memory.encode(),
 	}
 
 
@@ -54,6 +56,7 @@ static func decode_run(data: Variant) -> RunState:
 		if not (value is int or value is float) or not is_finite(value) or value < 0:
 			return null
 		run.stats[key] = value
+	run.memory = HabitMemory.decode(d.get("memory"))
 	return run
 
 

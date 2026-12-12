@@ -27,6 +27,7 @@ var label := Label.new()
 
 var vent_night: Night
 var vent_view := ""
+var shot_time := 0.0
 
 
 func _ready() -> void:
@@ -35,6 +36,11 @@ func _ready() -> void:
 			vent_view = argument.substr(5)
 		elif argument.begins_with("out="):
 			out = argument.substr(4)
+		elif argument.begins_with("night="):
+			vent_view = argument.substr(6)
+	if vent_view in ["monster", "scare"]:
+		_show_monster()
+		return
 	if vent_view != "":
 		_show_vent()
 		return
@@ -116,6 +122,29 @@ func _show_vent() -> void:
 		player.look_towards(path[1] + Vector3(0, -0.3, 0))
 
 
+## A night with the Tall One standing in view, or catching you.
+func _show_monster() -> void:
+	vent_night = Night.new()
+	vent_night.setup(RunState.begin(11, false))
+	add_child(vent_night)
+	var player := vent_night.player
+	player.driver = func(_p: Player, _d: float) -> Dictionary: return {"dir": Vector3.ZERO, "run": false, "crouch": false}
+	player.set_flashlight(true)
+	var tall := vent_night.tall
+	var ahead := -Basis(Vector3.UP, player.yaw).z
+	tall.time = 100.0
+	tall.present = true
+	tall.visible = true
+	tall.position = player.position + ahead * 5.5
+	tall.yaw = atan2(-ahead.x, -ahead.z)
+	tall.brain.state = MonsterBrain.State.STALK
+	tall.set_physics_process(false)
+	tall._animate(0.0)
+	player.look_towards(tall.position + Vector3(0, 2.2, 0))
+	if vent_view == "scare":
+		get_tree().create_timer(0.3).timeout.connect(func() -> void: vent_night._on_caught_player(0))
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
@@ -161,7 +190,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	frames += 1
 	if vent_night:
-		if out != "" and frames == 90:
+		shot_time += delta
+		var ready := shot_time > 0.75 if vent_view == "scare" else frames == 90
+		if out != "" and ready:
 			get_viewport().get_texture().get_image().save_jpg(out, 0.9)
 			get_tree().quit()
 		return

@@ -4,7 +4,7 @@ extends Node3D
 ## that does not end; keys to dig out; a door on the top floor.
 
 signal escaped(time: float, keys_found: int, deaths: int)
-## Reserved for the Tall One (unit 2): who caught you, and when.
+## The Tall One caught you: who, and when.
 signal caught(cause: String, time: float)
 
 const REACH := 2.6
@@ -48,6 +48,17 @@ var inside: Hideout
 var target: Node3D
 ## Lets the scripted player hold interact.
 var bot_interact := false
+var tall := TallOne.new()
+var lines: LineBook
+## Set by Main: notices about the game itself, kept for the whole session.
+var meta: MetaWatcher
+## Seconds since waking, for the catch grace after a respawn (C2).
+var _awake_for := 0.0
+var _was_state := MonsterBrain.State.ROAM
+var _was_climbing := false
+var _was_in_vent := false
+var _greeted := false
+var _caught := false
 
 var _environment := Environment.new()
 var _eye := CameraAttributesPractical.new()
@@ -103,6 +114,15 @@ func _ready() -> void:
 		hideout.setup(piece, HouseBuilder.LOOKS[layout.themes[HouseLayout.room_at(piece.pos)]])
 		add_child(hideout)
 		hideouts[hideout.id] = hideout
+	tall.setup(nav, layout, run.memory, run.gentle, run.seed_value * 31 + run.night)
+	add_child(tall)
+	lines = LineBook.new(run.seed_value + run.night)
+	lines.gentle = run.gentle
+	lines.used = run.memory.lines_used
+	tall.caught_player.connect(_on_caught_player)
+	player.noise_made.connect(func(kind: StringName, at: Vector3, loudness: float) -> void: tall.hear(0, kind, at, loudness))
+	if meta:
+		meta.night_started()
 	player.night = self
 	hud.night = self
 	add_child(hud)
@@ -144,17 +164,17 @@ func nearest_key() -> LostKey:
 	return best
 
 
-## Nothing hunts you yet: these feed the eye and the heartbeat when something does.
+## How sure the Tall One is of you: the eye on the Hud.
 func highest_suspicion() -> float:
-	return 0.0
+	return tall.brain.alert if tall.present else 0.0
 
 
 func chasers() -> int:
-	return 0
+	return 1 if tall.present and tall.brain.state in [MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF] else 0
 
 
 func nearest_pressure() -> float:
-	return 0.0
+	return tall.pressure_on(player.position)
 
 
 func _physics_process(delta: float) -> void:
@@ -175,11 +195,15 @@ func _physics_process(delta: float) -> void:
 		_route_in = 0.5
 		route.append(player.position)
 	player.digging = false
+	_awake_for += delta
+	_update_monster()
 	_update_interaction(delta)
 	_update_ambience(delta)
 	_update_hints()
 	if door.open and player.position.distance_to(layout.exit_point()) < 1.1:
 		_finish()
+		tall.log.note(0, time, &"escaped", player.position)
+		run.memory.learn(tall.log, true)
 		Sound.play(&"escape")
 		escaped.emit(time, keys_found(), deaths)
 
@@ -318,6 +342,7 @@ func _find_target() -> Node3D:
 
 func _on_found() -> void:
 	_last_find = time
+	tall.log.note(0, time, &"key", player.position)
 	hud.pulse_keys()
 	door.show_keys(keys_found(), keys.size())
 	if keys_left() > 0:
@@ -333,6 +358,7 @@ func _enter_hideout(hideout: Hideout) -> void:
 	player.noise = maxf(player.noise, 2.0 * player.noise_scale)
 	player.noise_made.emit(&"hide", hideout.position, 3.5 * player.noise_scale)
 	inside = hideout
+	tall.log.note(0, time, &"hid", hideout.position, hideout.id)
 	var out := HouseLayout.facing(hideout.rotation.y)
 	player.crouching = false
 	player.set_hidden(true)
@@ -354,6 +380,7 @@ func _on_died(_cause: StringName) -> void:
 		return
 	_respawning = true
 	deaths += 1
+	tall.log.note(0, time, &"fell", player.position)
 	Sound.play(&"death", -4.0, 0.8)
 	hud.fade_death("You fell")
 	await get_tree().create_timer(FALL_PAUSE).timeout
@@ -361,8 +388,87 @@ func _on_died(_cause: StringName) -> void:
 		return
 	builder.show_around([start_point()])
 	player.respawn(start_point(), _best_view())
+	_awake_for = 0.0
 	_respawning = false
 	hud.wake()
+	_say(&"fall", {"count": deaths})
+
+
+## Tells the Tall One where everyone is, notes what they do, and lets it speak.
+func _update_monster() -> void:
+	var hideout_pos := inside.position if inside else Vector3.INF
+	tall.set_targets({0: {"pos": player.position, "eye": player.eye_position(), "flags": player.flags(), "yaw": player.yaw,
+		"beam": player.flashlight.beam() if player.flashlight.lit else {}, "hideout_pos": hideout_pos,
+		"hideout_id": inside.id if inside else -1, "grace": maxf(0.0, TallOne.GRACE - _awake_for)}})
+	if player.climbing and not _was_climbing:
+		tall.log.note(0, time, &"climbed", player.position, player.climbing.link.id)
+	_was_climbing = player.climbing != null
+	if player.in_vent() and not _was_in_vent:
+		tall.log.note(0, time, &"vent", player.position, 1000 + int(player.vent.id))
+	_was_in_vent = player.in_vent()
+	if not tall.present:
+		return
+	if not _greeted:
+		_greeted = true
+		_say(&"greet", {"floor": HouseLayout.level_at(player.position.y) + 1, "count": keys_left()}, true)
+		return
+	var state := tall.brain.state
+	if state != _was_state:
+		match state:
+			MonsterBrain.State.INVESTIGATE:
+				var room := HouseLayout.room_at(tall.brain.goal) if tall.brain.goal != Vector3.INF else HouseLayout.room_at(player.position)
+				_say(&"heard", {"room": layout.themes.get(room, &"dark"), "floor": room.z + 1})
+			MonsterBrain.State.CHASE, MonsterBrain.State.STALK:
+				_say(&"seen", {})
+			MonsterBrain.State.SEARCH:
+				if _was_state in [MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF]:
+					_say(&"lost", {"floor": HouseLayout.level_at(player.position.y) + 1})
+		_was_state = state
+	var here := HouseLayout.room_at(player.position)
+	if run.memory.room_heat.get(here, 0.0) > 6.0 and tall.position.distance_to(player.position) < 16.0:
+		_say(&"memory", {"room": layout.themes.get(here, &"dark"), "floor": here.z + 1, "count": run.memory.nights_learned})
+	if player.flashlight.lit and tall.brain.state == MonsterBrain.State.INVESTIGATE and run.memory.flashlight_share > 0.6:
+		_say(&"flashlight", {})
+	if meta:
+		var notice := meta.take(time)
+		if notice != &"":
+			for line: Array in LineBook.LINES:
+				if StringName(line[0]) == notice:
+					hud.glitch()
+					_speak(line[2])
+
+
+## Says a line from a category, if it is time to talk.
+func _say(category: StringName, facts: Dictionary, force := false) -> void:
+	_speak(lines.next_line(category, facts, time, force))
+
+
+func _speak(text: String) -> void:
+	if text == "" or _caught:
+		return
+	var near := 1.0 - clampf(tall.position.distance_to(player.position) / 30.0, 0.0, 1.0)
+	Voice.say(text, near, run.gentle, tall.head_position())
+	hud.subtitle(text, Voice.hold(text))
+
+
+## Caught: the jumpscare, then the night is lost (it learns from it too).
+func _on_caught_player(_id: int) -> void:
+	if over or _caught or _respawning:
+		return
+	_caught = true
+	if inside:
+		_leave_hideout()
+	player.frozen = true
+	hud.go_quiet()
+	hud.visible = false
+	tall.visible = false
+	run.memory.learn(tall.log, false)
+	var scare := Jumpscare.new()
+	add_child(scare)
+	scare.play(player.camera, run.gentle, Store.settings.reduce_flashing)
+	await scare.finished
+	_finish()
+	caught.emit("The Tall One", time)
 
 
 func _finish() -> void:
