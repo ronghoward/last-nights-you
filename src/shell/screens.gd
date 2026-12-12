@@ -65,23 +65,16 @@ static func morning(run: RunState, gained: int, on_buy: Callable, on_sleep: Call
 	var last := run.night - 1
 	column.add_child(UiKit.label("Morning", 50, UiKit.GOLD))
 	if gained > 0:
-		column.add_child(UiKit.label("You woke up. %s's you did not.\nWhat is left of it will wade last night's route." % Echo.day_name(last), 23))
+		column.add_child(UiKit.label("You got out. %s night is over.\nThe house will be bigger tonight." % Days.day_name(last), 23))
 	var status := "Insight %d" % run.insight + ("  (+%d)" % gained if gained > 0 else "") + "      Lucidity %d" % run.lucidity
 	column.add_child(UiKit.label(status, 24, UiKit.GOLD))
-	var selves := HBoxContainer.new()
-	selves.alignment = BoxContainer.ALIGNMENT_CENTER
-	selves.add_theme_constant_override(&"separation", 18)
-	selves.add_child(UiKit.label("Still in the pit:", 18, UiKit.MUTED))
-	for track in run.tracks:
-		selves.add_child(UiKit.label(Echo.DAYS[Echo.day_index(track.night)], 18, Echo.day_color(track.night)))
-	column.add_child(selves)
 	var table := HBoxContainer.new()
 	table.alignment = BoxContainer.ALIGNMENT_CENTER
 	table.add_theme_constant_override(&"separation", 18)
 	for id in run.offers():
 		table.add_child(_offer(run, id, on_buy))
 	column.add_child(table)
-	var sleep := UiKit.button("morning-sleep-button", "Sleep until %s" % Echo.day_name(run.night), on_sleep)
+	var sleep := UiKit.button("morning-sleep-button", "Sleep until %s" % Days.day_name(run.night), on_sleep)
 	sleep.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	column.add_child(sleep)
 	return _wrap(column, 0.5)
@@ -94,10 +87,10 @@ static func ending(won: bool, run: RunState, killer: String, actions: Dictionary
 		column.add_child(UiKit.label("Seven of you walked to the door.\nOne of you went through it.\nYou are almost sure it was you.", 25))
 	else:
 		column.add_child(UiKit.label("Fast Asleep", 60, UiKit.GOLD))
-		column.add_child(UiKit.label("%s's you pulls you down under the balls, and it is quiet." % killer, 25))
+		column.add_child(UiKit.label("%s pulls you down under the balls, and it is quiet." % killer, 25))
 	column.add_child(_gap(8))
-	column.add_child(UiKit.label("Nights survived  %d\nTime in the pit  %s\nTimes caught  %d\nInsight gained  %d\nTime spent following yourself  %s" % [
-		run.nights_survived(), UiKit.time_text(run.stats.time), run.stats.caught, run.stats.insight, UiKit.time_text(run.stats.shadowed)], 20, UiKit.MUTED))
+	column.add_child(UiKit.label("Nights survived  %d\nTime in the house  %s\nTimes caught  %d\nFalls into the pit  %d\nInsight gained  %d" % [
+		run.nights_survived(), UiKit.time_text(run.stats.time), run.stats.caught, run.stats.deaths, run.stats.insight], 20, UiKit.MUTED))
 	column.add_child(_gap(8))
 	if won:
 		column.add_child(UiKit.button("ending-insomnia-button", "Go back in (Insomnia)", actions.insomnia))

@@ -6,7 +6,7 @@ const DIG_TIME := 0.8
 
 var found := false
 var progress := 0.0
-var room: Vector2i
+var room: Vector3i
 var _model: Node3D
 var _light := OmniLight3D.new()
 var _jingle: AudioStreamPlayer3D

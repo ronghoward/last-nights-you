@@ -5,7 +5,7 @@ const float SPACING = 0.15;
 const float ROW = 0.12990381;
 const float BALL_RADIUS = 0.082;
 
-// Four colours per room, six by six rooms, repeated for ever.
+// Four colours per room, twelve by twelve rooms, repeated for ever.
 uniform sampler2D palette : filter_nearest, repeat_disable;
 
 float hash12(vec2 p) {
@@ -38,7 +38,7 @@ vec2 ball_centre(vec2 id) {
 
 vec3 room_average(vec2 p) {
 	vec2 spot = p + (vec2(soft_noise(p * 0.8), soft_noise(p.yx * 0.8 + 40.0)) - 0.5) * 3.0;
-	ivec2 room = ivec2(mod(floor(spot / 8.0), 6.0));
+	ivec2 room = ivec2(mod(floor(spot / 8.0), 12.0));
 	vec3 sum = vec3(0.0);
 	for (int i = 0; i < 4; i++) {
 		sum += pow(texelFetch(palette, ivec2(room.x * 4 + i, room.y), 0).rgb, vec3(2.2));
@@ -49,7 +49,7 @@ vec3 room_average(vec2 p) {
 // Colours mix across room borders, as they would after years of play.
 vec3 ball_color(vec2 id) {
 	vec2 spot = ball_centre(id) + (hash22(id + 3.1) - 0.5) * 3.4;
-	ivec2 room = ivec2(mod(floor(spot / 8.0), 6.0));
+	ivec2 room = ivec2(mod(floor(spot / 8.0), 12.0));
 	int pick = int(hash12(id + 9.7) * 3.999);
 	vec3 c = texelFetch(palette, ivec2(room.x * 4 + pick, room.y), 0).rgb;
 	return pow(c, vec3(2.2)) * (0.72 + 0.4 * hash12(id + 41.0));

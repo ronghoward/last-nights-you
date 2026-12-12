@@ -225,3 +225,342 @@
 **Context**: Follow-up to the MetalFX enablement; the repo is now public at github.com/ronghoward/last-nights-you.
 
 ---
+## Performance pass (keep the look, drop the cost)
+**Timestamp**: 2026-12-11T19:40:00Z
+**User Input**: "The game feels laggy but I don't want to reduce the graphics detail option. Is there anything we can do to improve the performance?"
+**AI Response**: Profiled the detailed path and trimmed the settings that stack cost without carrying the look: SSR max steps 96->32, shadow atlas 8K soft-high -> 4K soft-medium with lamp blur 1.4->0.8, SDFGI rays 64->32, volumetric fog volume 160x128 -> 128x96, SSIL radius 4.0->1.5. Every effect that defines the look stays (SDFGI bounce, volumetric fog shafts, SSR presence, SSAO, auto-exposure, DOF). Added a DREAMHOUSE_FPS=1 frame-time readout to main.gd for measuring without a profiler. Measured on the M5 Max: title screen mean ~28 fps (was ~10 before the trims landed). Full GUT suite 65/65, boot clean, committed df56cb4 and pushed.
+**Context**: Post-release performance follow-up; detailed graphics setting preserved.
+
+---
+## v2.0.1 release published
+**Timestamp**: 2026-12-11T19:45:00Z
+**User Input**: "yes, make a new v2.0.1 release with both builds"
+**AI Response**: Re-exported both builds from current source (macOS LastNightsYou.zip 60.8MB universal; Windows LastNightsYou.exe 109MB PE32+ x86-64) and published GitHub release v2.0.1 with both assets, noting the performance pass, MetalFX enablement and jump fix. v2.0.0 left intact as a fallback.
+**Context**: Release step after the MetalFX gate fix (9684369) and performance pass (df56cb4).
+
+---
+## Stop local Ollama/qwen
+**Timestamp**: 2026-12-12T09:38:00Z
+**User Input**: "can you kill ollama server and qwen"
+**AI Response**: Stopped ollama serve, llama-server (qwen4-35b), ollama launch, the qwen-backed claude client and the claude-qwen4.sh launchers (SIGTERM, then SIGKILL for those that ignored it). Verified none left.
+**Context**: Housekeeping, outside the workflow.
+
+---
+## Change Request 6 - Intake
+**Timestamp**: 2026-12-12T09:40:31Z
+**User Input**: "i want to have floors to the game and the map needs to be bigger i want the monster to have a remodel like in the picture you can jump on the obsticls add a pitfall and make the bottom more deep and make it so that when you fall down you die and respawn the monster should hear more better and have better ai add a flashlight and make more obsicls make it so when ppl spawn they spawn in a lobby with confetty on the ground and a pad that spawns you in the game add co-op to the game so you can pick if you want to go in with two players and make the monster self aware add a jumpscare to the monster and make the monster really I MEAN REALLLY realistic  [Image #1] [Image: source: /Users/howaro01/Downloads/WhatsApp Image 2026-12-12 at 10.27.33.jpeg]"
+**AI Response**: Logged request; sketch saved as inception/requirements/assets/change-request-6-sketch.jpeg. Large change touching every unit; overlaps open Change Request 3 (multiplayer-ready architecture, player animations). Asking the user for approval mode and the decisions only they can make (co-op type, meaning of "self aware", jumpscare strength) before Requirements Analysis.
+**Context**: Requirements Analysis - clarifying questions before scope is set
+
+---
+## Change Request 6 - Clarifying answers
+**Timestamp**: 2026-12-12T09:44:00Z
+**User Input**: "How should two-player co-op work?"="Online over the network"; "What should 'self aware' mean for the monster?"="Knows it's a game, Talks to you, Learns your habits (Recommended)"; "How strong should the monster's jumpscare be?"="Full scare, Gentle Sleep tones it down (Recommended)"; "auto-approve?"="Stop at each stage"
+**AI Response**: Co-op is online (host/join). Self-awareness covers all three: learns habits, talks, breaks the fourth wall. Full jumpscare with Gentle Sleep softening. No auto-approval this time: will stop for explicit approval at each stage, starting with Requirements Analysis.
+**Context**: Requirements Analysis - answers received
+
+---
+## Change Request 6 - Requirements questions issued
+**Timestamp**: 2026-12-12T09:52:00Z
+**User Input**: "(none; awaiting answers)"
+**AI Response**: Created inception/requirements/change-request-6-questions.md with 10 questions: monster identity (echoes vs new), floor count, map size, respawn rules, flashlight vs lantern, lobby/solo/co-op flow, network reach, monster voice, use of OS user name, habit memory lifetime. Earlier answers and carried-forward extension config recorded in the file. Stopped at the gate for answers.
+**Context**: Requirements Analysis - Step 6 gate
+
+---
+## Change Request 6 - Answers to requirements questions
+**Timestamp**: 2026-12-12T10:05:00Z
+**User Input**: "a new monster that replaces them all, 3 floors, 4x please, appearing next to your partner, 5, 6, anywhere on the internet by typing an address, 8, 9, only for one week"
+**AI Response**: Recorded: Q1 C (one new monster replaces the echoes), Q2 A (3 floors), Q3 B (4x rooms), Q4 A (respawn at night start / next to partner), Q5 A, Q6 A, Q8 A, Q9 B (bare numbers read as the recommended option, flagged for confirmation), Q7 B (internet, typed address), Q10 B (habit memory for one week). Generating requirements document.
+**Context**: Requirements Analysis - answers analysed
+
+---
+## Change Request 6 - Requirements document and approval prompt
+**Timestamp**: 2026-12-12T10:20:00Z
+**User Input**: "(none; approval requested)"
+**AI Response**: Created inception/requirements/change-request-6.md (comprehensive depth): 29 functional requirements (world/floors/pit/obstacles R1-R9, the Tall One R10-R19, player R20-R21, lobby R22-R24, online co-op R25-R29), 7 NFRs, 7 interpretations flagged for confirmation (bare-number answers, echoes replaced but monster studies earlier nights, Insight sources, caught rules in co-op, harmless inter-floor falls, decks replaced, CR3 multiplayer folded in). Fixed a scripting slip that had truncated the questions file while recording answers; restored in full. User Stories will execute next (new user-facing features). Asked for approval.
+**Context**: Requirements Analysis - Step 9 approval gate
+
+---
+## Change Request 6 - Requirements approved
+**Timestamp**: 2026-12-12T10:30:00Z
+**User Input**: "approve and continue to user stories"
+**AI Response**: Requirements Analysis for CR6 approved (including the 7 flagged interpretations). Starting User Stories Part 1 (planning): assessment, story plan and questions.
+**Context**: Requirements Analysis complete -> User Stories
+
+---
+## Change Request 6 - User Stories plan and questions
+**Timestamp**: 2026-12-12T10:38:00Z
+**User Input**: "(none; awaiting answers)"
+**AI Response**: Assessment (inception/plans/change-request-6-user-stories-assessment.md): execute, high-priority criteria met; echo removal supersedes S6, S7, S10, S11, S15. Plan with 5 questions (personas, organisation, superseded stories, acceptance-criteria format, story size) and a 7-step execution checklist in inception/plans/change-request-6-story-generation-plan.md. Waiting for answers and plan approval.
+**Context**: User Stories - Part 1 planning gate
+
+---
+## Session check
+**Timestamp**: 2026-12-12T10:45:00Z
+**User Input**: "DO we have any other sessions open?"
+**AI Response**: No other Claude sessions on this machine (cloud sessions not visible without Remote Control). No Godot or Ollama processes running; only the Claude desktop app itself. CR6 still waiting on story-plan answers.
+**Context**: Housekeeping, outside the workflow.
+
+---
+## Change Request 6 - Story plan approved
+**Timestamp**: 2026-12-12T10:50:00Z
+**User Input**: "use your recommendations and approve the plan"
+**AI Response**: Recorded A for all five story-plan questions: add Host and Guest personas; epics by area ordered along the play journey; keep superseded past-self stories marked with pointers; short bullet criteria with check method; stories sized for one sitting (~25-30). Plan approved; starting Part 2 generation.
+**Context**: User Stories - Part 1 approved -> Part 2
+
+---
+## Change Request 6 - User stories generated, approval prompt
+**Timestamp**: 2026-12-12T11:05:00Z
+**User Input**: "(none; approval requested)"
+**AI Response**: Executed the 7-step story plan (all checked). personas.md: added Host and Guest plus a CR6 persona-to-story map. stories.md: 32 new stories S19-S50 in five epics (Lobby, Co-op, World, The Tall One, Player), bullet acceptance criteria tagged [T] GUT / [A] autopilot / [N] co-op smoke / [P] playtest, and a coverage table showing every R1-R29, N1-N7, interpretation and the save constraint covered. Old stories marked: S6, S7, S10, S11 superseded; S1, S4, S12, S15 updated. Asked for approval to proceed to Workflow Planning.
+**Context**: User Stories - Part 2 approval gate
+
+---
+## Change Request 6 - User stories approved
+**Timestamp**: 2026-12-12T11:15:00Z
+**User Input**: "Approve"
+**AI Response**: User Stories for CR6 approved (S19-S50, Host and Guest personas). Starting Workflow Planning.
+**Context**: User Stories complete -> Workflow Planning
+
+---
+## Change Request 6 - Workflow plan, approval prompt
+**Timestamp**: 2026-12-12T11:30:00Z
+**AI Prompt**: "Ready to proceed with this plan?" (execution plan at inception/plans/change-request-6-execution-plan.md)
+**AI Response**: Risk High (architectural: new net layer, echo replaced, 3 floors at 4x). Execute: Application Design, Units Generation (expected house, monster, night+shell, net), Functional Design per unit, NFR Requirements and NFR Design once, Code Generation per unit on branch cr6-floors-coop, Build and Test. Skip: Reverse Engineering (docs and code from this workflow), Infrastructure Design (no servers). Mermaid validated (alphanumeric IDs, no quotes in labels) with text alternative.
+**Context**: Workflow Planning - approval gate
+
+---
+## Change Request 6 - Workflow plan approved
+**Timestamp**: 2026-12-12T11:40:00Z
+**AI Prompt**: "Ready to proceed with this plan?"
+**User Response**: "Approve"
+**Status**: Approved
+**Context**: Workflow plan with Application Design, Units Generation, per-unit Functional Design and Code Generation, NFR once, Build and Test; Reverse Engineering and Infrastructure Design skipped. Starting Application Design.
+
+---
+
+## Ad-hoc Request (outside workflow stages): Ollama kill script
+**Timestamp**: 2026-12-12T10:00:00Z
+**User Input**: "Can you write a kill script to shut down ollama if it gets hung"
+**AI Response**: "Created kill-ollama.sh at the workspace root: unloads models, quits Ollama.app, then TERM and KILL on the server and runner processes. --all also ends `ollama launch` wrappers. Tested against decoy processes."
+**Context**: Developer tooling, not part of change request 6; no workflow stage changed.
+
+---
+## Change Request 6 - Application design plan and questions
+**Timestamp**: 2026-12-12T11:50:00Z
+**User Input**: "(none; awaiting answers)"
+**AI Response**: Created inception/plans/change-request-6-application-design-plan.md with 6 questions (network approach, guest movement authority, fate of echo code, folder layout, monster line generation, handling 432 rooms) and an 8-step design checklist. Waiting for answers.
+**Context**: Application Design - questions gate
+
+---
+## Change Request 6 - Application design answers, plan approved
+**Timestamp**: 2026-12-12T11:55:00Z
+**User Input**: "use your recommendations and approve the plan"
+**AI Response**: Recorded A for all six: ENet with one NetSession sending explicit validated messages; guest moves its own body, host rejects impossible moves; delete echo code; new src/monster and src/net, lobby in src/shell; ~60 line templates; whole layout as data, meshes built only near players in small batches. Generating design artifacts.
+**Context**: Application Design - plan approved, generation
+
+---
+## Change Request 6 - Application design generated, approval prompt
+**Timestamp**: 2026-12-12T12:20:00Z
+**User Input**: "(none; approval requested)"
+**AI Response**: Appended CR6 sections to components.md (removed/new/changed per folder; SOLO/HOST/GUEST authority principle), component-methods.md (GDScript signatures), services.md (lobby, per-mode night tick, fall/respawn, caught, escape/morning, disconnects, voice), component-dependency.md (matrix; Night network-free with WorldSync as sole bridge; data flow with text alternative), application-design.md (summary and story ownership for S19-S50). New network-protocol.md (14 message kinds, channels, rates, validation, ports). ASCII diagram checked (allowed characters only). Plan checklist complete. Asked for approval to proceed to Units Generation.
+**Context**: Application Design - approval gate
+
+---
+## Change Request 6 - Application design approved
+**Timestamp**: 2026-12-12T12:30:00Z
+**User Input**: "approve"
+**AI Response**: Application Design for CR6 approved. Starting Units Generation.
+**Context**: Application Design complete -> Units Generation
+
+---
+## Change Request 6 - Unit of work plan and questions
+**Timestamp**: 2026-12-12T12:35:00Z
+**User Input**: "(none; awaiting answers)"
+**AI Response**: Created inception/plans/change-request-6-unit-of-work-plan.md with 5 questions (unit split, handling the echo gap after unit 1, branch/merge policy, playtests between units, lobby placement) and a 6-step generation checklist.
+**Context**: Units Generation - Part 1 planning gate
+
+---
+## Change Request 6 - Unit of work answers
+**Timestamp**: 2026-12-12T12:40:00Z
+**User Input**: "use recommendations"
+**AI Response**: Recorded A for all five: four units (world, monster, game, co-op); echoes removed in unit 1 (no monster until unit 2); commit per unit on cr6-floors-coop, merge to main after Build and Test and playtest; offer a playtest after each unit; lobby in unit 3. No ambiguities. Asked: "Unit of work plan complete. Review the plan in aidlc-docs/inception/plans/change-request-6-unit-of-work-plan.md. Ready to proceed to generation?"
+**Context**: Units Generation - Part 1 approval gate (Step 9)
+
+---
+## Change Request 6 - Units generated, approval prompt
+**Timestamp**: 2026-12-12T12:55:00Z
+**User Input**: "yes, proceed to generation"
+**AI Response**: Plan approved; executed all 6 checklist steps. Appended CR6 sections: unit-of-work.md (4 units with contents, done-when, extended code organisation), unit-of-work-dependency.md (matrix, build order world->monster->game->co-op, accepted downward touches, boundary check), unit-of-work-story-map.md (S19-S50 each assigned once: 8/9/6/9). Asked for approval to proceed to CONSTRUCTION.
+**Context**: Units Generation - Part 2 approval gate
+
+---
+## Change Request 6 - Units approved
+**Timestamp**: 2026-12-12T13:00:00Z
+**User Input**: "Approve"
+**AI Response**: Units Generation for CR6 approved. INCEPTION complete. Starting CONSTRUCTION: unit 1 world, Functional Design.
+**Context**: Units Generation complete -> CONSTRUCTION unit 1 Functional Design
+
+---
+## Change Request 6 - Unit 1 world functional design plan
+**Timestamp**: 2026-12-12T13:10:00Z
+**User Input**: "(none; awaiting answers)"
+**AI Response**: Created construction/plans/world-functional-design-plan.md: listed design defaults taken without asking (floor heights, growth 6x6->12x12, pit depths, landing rule, flashlight numbers, mantle limits, noise events, map floor indicator) and 6 questions (exit floor, ramps, gap frequency, gap visibility, meaning of "net bridge", balls on every floor), plus a 7-step design checklist.
+**Context**: CONSTRUCTION - unit 1 world - Functional Design questions
+
+---
+## Change Request 6 - Unit 1 world design answers
+**Timestamp**: 2026-12-12T13:15:00Z
+**User Input**: "use your recommandations"
+**AI Response**: Recorded A for all six: Waking Door on Fl.3; ramp rooms; Fl.1 gaps ~1 in 6 rising to ~1 in 4; visible padded striped lip with air sound and trickling balls; "net bridge" = climbing cargo net between floors; balls on every floor. Generating functional design artifacts.
+**Context**: CONSTRUCTION - unit 1 world - Functional Design generation
+
+---
+## Change Request 6 - Unit 1 world functional design, approval prompt
+**Timestamp**: 2026-12-12T13:45:00Z
+**User Input**: "(none; approval requested)"
+**AI Response**: Created construction/world/functional-design/: domain-entities.md (constants, Room, Door, Piece, Gap, Ladder/CargoNet/Ramp, Layout, NavGraph, Battery, PlayerState flags, NoiseEvent), business-rules.md (G1-G16 generation, I1-I7 invariants for PBT, M1-M7 movement, F1-F6 flashlight, noise table, S1-S5 streaming, echo-removal rules incl. save v3 moving into unit 1 and Insight 1 per key until unit 3), business-logic-model.md (generation pipeline, multi-floor pathfinding, streaming, player state machine, fall/respawn), frontend-components.md, story-traceability.md (criteria to rules and tests; files touched by echo removal). ASCII diagrams reduced to allowed characters. Deviation noted: SaveCodec v3 starts in unit 1 (tracks removed), unit 2 adds HabitMemory. Slide top deck standable per S21 (corrects the plan's default list). Presented 2-option completion message.
+**Context**: CONSTRUCTION - unit 1 world - Functional Design approval gate
+
+---
+## Change Request 6 - Playtest request before code
+**Timestamp**: 2026-12-12T13:50:00Z
+**User Input**: "can i try it now"
+**AI Response**: Explained that no CR6 code exists yet (only design documents); the first playable CR6 build comes after unit 1 Code Generation, which follows NFR Requirements, NFR Design and the code plan. Offered to launch the current v2.0.1 game, or to speed up by auto-approving the remaining unit 1 gates. Functional design approval still pending.
+**Context**: CONSTRUCTION - unit 1 world - Functional Design approval gate (unchanged)
+
+---
+## Change Request 6 - Play current build; monster design started early
+**Timestamp**: 2026-12-12T13:55:00Z
+**User Input**: "keep working on the monster while i play"
+**AI Response**: Launched the current game (v2.0.1, no source changes) for the user. Treated the request as a reorder of design work only (workflow-changes: user control): started unit 2 monster Functional Design planning in parallel; unit 1 functional design approval still pending and code order unchanged (world code before monster code, since the monster walks the floors). Created construction/plans/monster-functional-design-plan.md with defaults and 7 questions (speed, floor movement, spawn timing, hideout safety, fourth-wall frequency, skin colour, face slit).
+**Context**: CONSTRUCTION - unit 2 monster - Functional Design questions (early)
+
+---
+## Change Request 6 - Unit 2 monster design answers
+**Timestamp**: 2026-12-12T14:20:00Z
+**User Input**: "all recommemdations"
+**AI Response**: Recorded A for all seven monster questions: chase speed between walk and run; ladders/nets/ramps plus ambush drops through upper gaps; 20 s head start, heard arriving; hideouts mostly safe with warned checks of heard/remembered hideouts; fourth wall 1-2 per night plus lobby; pale grey-white skin; vertical mouth slit opening with teeth. Not taken as approval of the unit 1 functional design (asked separately). Generating monster functional design.
+**Context**: CONSTRUCTION - unit 2 monster - Functional Design generation (early)
+
+---
+## Change Request 6 - Unit 2 monster functional design, approval prompt
+**Timestamp**: 2026-12-12T14:50:00Z
+**User Input**: "(none; approval requested)"
+**AI Response**: Created construction/monster/functional-design/: domain-entities.md, business-rules.md (SP speed and presence, H hearing, V sight and beam, B brain transition table with roam, cut-off and ambush rules, HD hideout checks, C catching, M memory, L lines, MW meta, J jumpscare variants), business-logic-model.md (tick loop, state machine and memory diagrams with text alternatives, voice pipeline, meta watcher, solo night wiring), body-and-animation.md (proportions from the sketch, skeleton and mesh, skin, animation table, jumpscare pose), frontend-components.md, story-traceability.md (S26-S34 criteria to rules and tests). Asked for approval of both unit 1 and unit 2 functional designs.
+**Context**: CONSTRUCTION - unit 2 monster - Functional Design approval gate (unit 1 approval also pending)
+
+---
+## Change Request 6 - World and monster functional designs approved
+**Timestamp**: 2026-12-12T15:00:00Z
+**User Input**: "approve"
+**AI Response**: Unit 1 (world) and unit 2 (monster) functional designs approved. Starting NFR Requirements (once, covering all CR6 units).
+**Context**: CONSTRUCTION - Functional Design approved -> NFR Requirements
+
+---
+## Change Request 6 - NFR requirements plan and questions
+**Timestamp**: 2026-12-12T15:10:00Z
+**User Input**: "(none; awaiting answers)"
+**AI Response**: Created construction/plans/cr6-nfr-requirements-plan.md (covers all CR6 units): stated defaults (unchanged stack, built-in ENet/UPnP/TTS only, save limits, network targets) and 5 questions (frame-rate target, load time, host approval of joins, co-op test depth with lag simulator, platforms), plus an 8-step checklist.
+**Context**: CONSTRUCTION - NFR Requirements questions
+
+---
+## Change Request 6 - NFR requirements generated, approval prompt
+**Timestamp**: 2026-12-12T15:25:00Z
+**User Input**: "use your recommendations"
+**AI Response**: Recorded A for all five NFR questions. Created construction/cr6/nfr-requirements/nfr-requirements.md (P1-P7 performance incl. median <=13.5 ms and no frame >50 ms, load <3 s; NW1-NW5 network; SE1-SE6 hygiene incl. host join approval; R1-R5 reliability; U1-U4 usability; MT1-MT5 testability incl. lag simulator) and tech-stack-decisions.md (ENet, var_to_bytes without objects, UPNP, OS TTS, AStarGrid2D per floor plus link Dijkstra, SurfaceTool lofted monster, time-sliced streaming, dev-only lag wrapper). Presented 2-option completion message.
+**Context**: CONSTRUCTION - NFR Requirements approval gate
+
+---
+## Change Request 6 - Status question
+**Timestamp**: 2026-12-12T15:30:00Z
+**User Input**: "is evrything done?"
+**AI Response**: No. Planning and design for world and monster are done; no CR6 game code written yet. Remaining: NFR Requirements approval, NFR Design, then per unit code plan + code (world, monster), functional design + code for game and co-op, then Build and Test. Offered to run the remaining gates without stopping if the user wants.
+**Context**: CONSTRUCTION - NFR Requirements approval gate (unchanged)
+
+---
+## Change Request 6 - Auto-approve until the world is playable
+**Timestamp**: 2026-12-12T15:35:00Z
+**User Input**: "approve your recommendations until the world is playable"
+**AI Response**: Authorisation recorded: NFR Requirements approved; AI will approve its own recommendations for NFR Design and unit 1 (world) Code Generation planning and generation, then stop for the user's playtest of the playable world. Gates still logged.
+**Context**: CONSTRUCTION - NFR Requirements approved (by user) -> NFR Design (auto-approve window opens)
+
+---
+## Change Request 6 - NFR design (AI-approved)
+**Timestamp**: 2026-12-12T15:45:00Z
+**User Input**: "(none; covered by 'approve your recommendations until the world is playable')"
+**AI Response**: Created construction/plans/cr6-nfr-design-plan.md (5 questions, recommended options taken and marked AI-approved), construction/cr6/nfr-design/nfr-design-patterns.md and logical-components.md. Approved under the user's authorisation. Moving to unit 1 world Code Generation planning.
+**Context**: CONSTRUCTION - NFR Design complete (AI-approved)
+
+---
+## Change Request 6 - Unit 1 world code generation plan (AI-approved)
+**Timestamp**: 2026-12-12T16:20:00Z
+**User Input**: "(none; covered by 'approve your recommendations until the world is playable')"
+**AI Response**: Created construction/plans/world-code-generation-plan.md (22 steps; deviations recorded: PersonBody moves to unit 4, SaveCodec becomes v4 because v3 was already used, Long Shadow and Forget habits replaced by Long Battery and Climber, Days helper replaces Echo day names). Approved under the user's authorisation. Created branch cr6-floors-coop. Starting generation.
+**Context**: CONSTRUCTION - unit 1 world - Code Generation Part 1 approved (AI) -> Part 2
+
+---
+
+## Construction - Unit 2 monster (early look)
+**Timestamp**: 2026-12-12T22:10:00Z
+**User Input**: "i want to see the monster"
+**AI Response**: "The Tall One was designed but not built. Built its body first (src/monster/tall_body.gd, src/monster/skin.gdshader: generated skeleton, two-bone reach for arms and legs, head halves that open sideways with needle teeth, drool, claws, stances stand/listen/stalk/run/scare) and turned tools/closeup into an interactive viewer in a house room; rendered checks of front, side, face and jumpscare; launched the viewer. Not yet in the game itself."
+**Context**: Unit 2 code generation started with the body, ahead of a written code plan, at the user's direct request (auto mode). No commit.
+
+---
+
+## Construction - Unit 2 monster (body look approved)
+**Timestamp**: 2026-12-12T22:25:00Z
+**User Input**: "ok this is good"
+**AI Response**: "Recorded approval of the Tall One's look. Wrote aidlc-docs/construction/plans/monster-code-generation-plan.md (13 steps, step 1 done) and asked for approval to finish unit 1 (tests, commit) and then build the rest of the monster per the plan."
+**Context**: Unit 2 code generation, Part 1 planning; approval prompt pending.
+
+---
+
+## Interaction - close viewer
+**Timestamp**: 2026-12-12T22:27:00Z
+**User Input**: "can you close the game"
+**AI Response**: "Closed the monster viewer (godot process 11667). No Godot process left running."
+**Context**: Housekeeping during unit 2; monster code plan approval still pending.
+
+---
+
+## Change Request 6 - Amendment A1 (vents)
+**Timestamp**: 2026-12-12T22:35:00Z
+**User Input**: "make the player crawl into vents and make the monster crawl in the vents to"
+**AI Response**: "Asked three questions (vent routes, monster use, hiding)."
+**Context**: New scope added to CR6.
+
+---
+
+## Change Request 6 - Amendment A1 answers
+**Timestamp**: 2026-12-12T22:36:00Z
+**User Input**: "Where should the vents go?" = "Rooms and floors (Recommended)"; "How should the Tall One use the vents?" = "Same speed as you"; "Can you hide in a vent?" = "Yes, if you keep still"
+**AI Response**: "Added R30-R34 to change-request-6.md, stories S51-S53, world rules VT1-VT9 (incl. invariant I8) and monster rules VM1-VM4. Vents fit unit 1 (world: layout, builder, NavGraph link, player crawl) and unit 2 (monster crawl). Approval requested."
+**Context**: Requirements and functional design amendment, awaiting approval.
+
+---
+
+## Change Request 6 - Amendment A1 approval
+**Timestamp**: 2026-12-12T22:40:00Z
+**User Input**: "approve"
+**AI Response**: "Approved: vents design (R30-R34, S51-S53, VT1-VT9, VM1-VM4), building player vents into unit 1, finishing unit 1 tests and commit, then unit 2 per the monster code generation plan with vents included."
+**Context**: Amendment approved; unit 1 code generation resumes (vents added as step 17a).
+
+---
+
+## Construction - Unit 1 world, vents part 1
+**Timestamp**: 2026-12-12T23:05:00Z
+**User Input**: (none; usage limit reached mid-work)
+**AI Response**: "Vent placement added to house_layout.gd (plan step 17a). Checked: 3 seeds, 23 vents each, all grates reachable. Remaining: step 17b (nav links, vent meshes, crawling, prompts, sounds), tests, commit, then unit 2. Nothing committed."
+**Context**: Paused at the usage limit.
+
+---
+
+## Release request
+**Timestamp**: 2026-12-13T00:10:00Z
+**User Input**: "push new release to github"
+**AI Response**: "Warned that the build has no monster yet and asked what to release. Answer: 'Wait for the monster (Recommended)': wire the Tall One in, test, then publish v2.1.0 with Mac and Windows builds."
+**Context**: Release deferred until unit 2 is wired and tested; unit 1 commit proceeds locally.
+
+---

@@ -41,12 +41,3 @@ func test_bad_settings_fall_back() -> void:
 	assert_eq(clean, {"volume": 1.0, "sensitivity": 1.0, "fov": 75.0, "brightness": 1.0,
 		"reduce_flashing": false, "fullscreen": false, "gentle": true, "detailed": true})
 	assert_eq(store.clean_settings(null), store.DEFAULTS)
-
-
-func test_map_remembers_past_routes() -> void:
-	var track := EchoTrack.new()
-	track.record(0.1, Vector3(4, 0, 4), 0.0, 0)
-	track.record(0.1, Vector3(12, 0, 4), 0.0, 0)
-	var tonight: Dictionary[Vector2i, bool] = {Vector2i(3, 3): true}
-	assert_eq(DreamMap.known_rooms(tonight, [track] as Array[EchoTrack]).size(), 3)
-	assert_eq(tonight.size(), 1)

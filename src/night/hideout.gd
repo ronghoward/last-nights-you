@@ -1,14 +1,18 @@
 class_name Hideout
 extends Node3D
-## A soft-play cube with a round hole to climb into, unless you are already in there.
+## A soft-play cube with a round hole to climb into. Fingers round the hole mean
+## something has looked inside it before.
 
 const HOLE := 0.5
 const HOLE_HEIGHT := 1.12
 
 var id := -1
-var room: Vector2i
+var room: Vector3i
 var access: Vector3
-var occupant: Echo
+## Something has checked inside: fingers show round the hole.
+var checked := false
+## Something is breathing at the hole right now.
+var breathing := false
 var _cube: MeshInstance3D
 var _fingers: Node3D
 var _breath: AudioStreamPlayer3D
@@ -39,7 +43,7 @@ func _ready() -> void:
 	_cube = frame.commit()
 	_cube.layers = HouseBuilder.light_layer(room)
 	add_child(_cube)
-	_fingers = PaleBody.gripping_fingers(HOLE)
+	_fingers = _gripping_fingers()
 	_fingers.position = Vector3(0, HOLE_HEIGHT, s.z / 2 + 0.02)
 	_fingers.visible = false
 	add_child(_fingers)
@@ -55,7 +59,23 @@ func _process(delta: float) -> void:
 	_time += delta
 	_shake = move_toward(_shake, 0.0, delta * 1.8)
 	_cube.rotation.z = sin(_time * 22.0) * 0.012 * _shake
-	_breath.volume_db = 3.0 if occupant else -60.0
-	_fingers.visible = occupant != null
-	if occupant:
-		_fingers.position.y = HOLE_HEIGHT + sin(_time * 2.1) * 0.008
+	_breath.volume_db = 3.0 if breathing else -60.0
+	_fingers.visible = checked
+	if checked:
+		_fingers.position.y = HOLE_HEIGHT + sin(_time * 2.1) * 0.008 * float(breathing)
+
+
+## Long grey fingers hooked over the rim of the hole.
+static func _gripping_fingers() -> Node3D:
+	var batch := MeshBatch.new()
+	var skin := Color(0.80, 0.79, 0.76)
+	for i in 4:
+		var angle := lerpf(-0.9, 0.9, i / 3.0) + PI / 2.0
+		var rim := Vector3(cos(angle) * HOLE, sin(angle) * HOLE, 0.0)
+		var inward := -rim.normalized()
+		batch.add(&"cylinder", Transform3D(Basis(Vector3.BACK, angle - PI / 2.0) * Basis(Vector3.RIGHT, 0.3) * Basis.from_scale(Vector3(0.022, 0.16, 0.022)), rim + inward * 0.04 + Vector3(0, 0, 0.03)), skin)
+	var mesh := batch.commit()
+	mesh.layers = HouseBuilder.ALL_LAYERS
+	var holder := Node3D.new()
+	holder.add_child(mesh)
+	return holder

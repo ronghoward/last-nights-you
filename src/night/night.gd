@@ -1,46 +1,47 @@
 class_name Night
 extends Node3D
-## One night, from waking in the house to leaving it or being caught.
+## One night, from waking in the house to leaving it. Three floors over a pit
+## that does not end; keys to dig out; a door on the top floor.
 
-signal escaped(track: EchoTrack, shadow_insight: float, shadowed: float, time: float)
-signal caught(by_night: int, time: float)
+signal escaped(time: float, keys_found: int, deaths: int)
+## Reserved for the Tall One (unit 2): who caught you, and when.
+signal caught(cause: String, time: float)
 
 const REACH := 2.6
 const AIM := 0.82
 const DIG_NOISE := 2.0
-const QUICKEN_AT := 240.0
-const QUICKEN_FULL := 480.0
-
 const HELP_AFTER := 40.0
+## Black pause after a fall, before waking again.
+const FALL_PAUSE := 1.5
 
 const OPENINGS: Array[String] = [
-	"Nobody else is here tonight.\nRemember the way you take.",
-	"Something is wading where you waded.",
-	"The pit goes on further than it did.",
-	"You have been here before. All of you.",
-	"There is no far wall.",
-	"Something is under the balls. It is only you.",
-	"One more night. They all know the way to the door.",
+	"Three floors tonight. The door is at the top.\nMind the gaps.",
+	"The floors go on further than they did.",
+	"Something under the floor is listening.",
+	"You have been here before.",
+	"There is no far wall. There is no bottom.",
+	"Every floor is the same floor.",
+	"One more night. The door is still at the top.",
 ]
 
 var run: RunState
 var layout: HouseLayout
 var plan: NightPlan
-var nav: NavGrid
+var nav: NavGraph
 var player := Player.new()
 var builder := HouseBuilder.new()
 var pit := BallPit.new()
+var shaft := PitShaft.new()
 var spray: BallSpray
 var door := WakingDoor.new()
 var hud := Hud.new()
 var keys: Array[LostKey] = []
 var hideouts: Dictionary[int, Hideout] = {}
-var echoes: Array[Echo] = []
-var visited: Dictionary[Vector2i, bool] = {}
-var track := EchoTrack.new()
+var visited: Dictionary[Vector3i, bool] = {}
+## Where you went tonight, for the map: one point every half second.
+var route := PackedVector3Array()
 var time := 0.0
-var shadow_insight := 0.0
-var shadowed_time := 0.0
+var deaths := 0
 var alarm := false
 var over := false
 var inside: Hideout
@@ -53,16 +54,15 @@ var _eye := CameraAttributesPractical.new()
 var _must_release := false
 var _last_find := 0.0
 var _settle_in := 3.0
-## Seconds a felled echo lies where it fell before the dream rebuilds it.
-const ECHO_RETURN := 30.0
+var _route_in := 0.0
+var _respawning := false
 
 
 func setup(new_run: RunState) -> void:
 	run = new_run
 	layout = HouseLayout.generate(run.seed_value, run.night)
 	plan = NightPlan.create(layout, run.seed_value, run.night)
-	nav = NavGrid.build(layout, plan.size)
-	track.night = run.night
+	nav = NavGraph.build(layout, plan.size)
 
 
 func _ready() -> void:
@@ -72,6 +72,8 @@ func _ready() -> void:
 	builder.flicker_on = not Store.settings.reduce_flashing
 	builder.build(layout, plan.size)
 	add_child(builder)
+	shaft.build(layout, plan.size)
+	add_child(shaft)
 	pit.build(layout, Store.settings.detailed)
 	add_child(pit)
 	if Store.settings.detailed:
@@ -81,10 +83,14 @@ func _ready() -> void:
 	add_child(player)
 	if Store.settings.detailed:
 		player.add_dust()
-	player.place(HouseLayout.spawn_point(plan.start, layout), _best_view())
+	player.place(start_point(), _best_view())
 	player.noise_scale = 0.6 if run.level(&"socks") else 1.0
 	player.stamina_scale = 1.0 + 0.4 * run.level(&"breath")
-	door.position = HouseLayout.room_origin(layout.exit_room) + Vector3(HouseLayout.ROOM / 2.0, HouseLayout.room_floor(layout.exit_room, layout), HouseBuilder.WALL)
+	player.climb_scale = 1.4 if run.level(&"climber") else 1.0
+	player.battery.capacity = 1.5 if run.level(&"long_battery") else 1.0
+	player.died.connect(_on_died)
+	builder.show_around([player.position])
+	door.position = HouseLayout.room_origin(layout.exit_room) + Vector3(HouseLayout.ROOM / 2.0, 0.0, HouseBuilder.WALL)
 	add_child(door)
 	door.show_keys(0, plan.keys.size())
 	for spot in plan.keys:
@@ -97,25 +103,22 @@ func _ready() -> void:
 		hideout.setup(piece, HouseBuilder.LOOKS[layout.themes[HouseLayout.room_at(piece.pos)]])
 		add_child(hideout)
 		hideouts[hideout.id] = hideout
-	for old in run.tracks:
-		var echo := Echo.new()
-		echo.gentle = run.gentle
-		echo.setup(old, nav, player)
-		echo.caught_player.connect(_on_caught.bind(echo))
-		echo.woke.connect(hud.flash_warning.bind(old.night))
-		add_child(echo)
-		echoes.append(echo)
 	player.night = self
 	hud.night = self
 	add_child(hud)
 	apply_settings()
-	hud.announce(Echo.day_name(run.night), OPENINGS[run.night - 1] if run.night <= OPENINGS.size() else "You could have woken up.")
+	hud.announce(Days.day_name(run.night), OPENINGS[run.night - 1] if run.night <= OPENINGS.size() else "You could have woken up.")
 	Sound.set_mood(&"night")
+
+
+func start_point() -> Vector3:
+	return HouseLayout.spawn_point(plan.start)
 
 
 func apply_settings() -> void:
 	player.camera.fov = Store.settings.fov
 	player.sensitivity = Store.settings.sensitivity
+	player.flashlight.calm = Store.settings.reduce_flashing
 	DreamLight.adjust(_environment, Store.settings, run.level(&"cats_eyes") > 0)
 	DreamLight.eye(_eye, Store.settings)
 
@@ -129,6 +132,10 @@ func keys_left() -> int:
 	return keys.reduce(func(sum: int, c: LostKey) -> int: return sum + (0 if c.found else 1), 0)
 
 
+func keys_found() -> int:
+	return keys.size() - keys_left()
+
+
 func nearest_key() -> LostKey:
 	var best: LostKey = null
 	for lost_key in keys:
@@ -137,61 +144,44 @@ func nearest_key() -> LostKey:
 	return best
 
 
+## Nothing hunts you yet: these feed the eye and the heartbeat when something does.
 func highest_suspicion() -> float:
-	return echoes.reduce(func(top: float, e: Echo) -> float: return maxf(top, e.brain.suspicion), 0.0)
+	return 0.0
 
 
 func chasers() -> int:
-	return echoes.reduce(func(sum: int, e: Echo) -> int: return sum + int(e.is_awake()), 0)
+	return 0
 
 
-## 0 to 1: how close the nearest echo is, for the heartbeat.
 func nearest_pressure() -> float:
-	var near := 999.0
-	for e in echoes:
-		if e.visible:
-			near = minf(near, e.global_position.distance_to(player.position))
-	return clampf(1.0 - near / 14.0, 0.0, 1.0)
+	return 0.0
 
 
 func _physics_process(delta: float) -> void:
 	if over:
 		return
 	time += delta
-	visited[HouseLayout.room_at(player.position)] = true
-	builder.show_around(player.position)
-	var wading: Array[Vector3] = []
-	for echo in echoes:
-		if echo.visible and echo.position.distance_to(player.position) < 10.0:
-			wading.append(echo.position)
-	pit.follow(player.position, wading, delta)
+	if not player.falling and not _respawning:
+		visited[HouseLayout.room_at(player.position)] = true
+	builder.show_around([player.position])
+	var level := HouseLayout.level_at(player.position.y)
+	pit.set_holes(_holes_near(player.position, level))
+	pit.follow(player.position, [], delta, level)
 	if spray:
 		var stride := Vector3(player.velocity.x, 0.0, player.velocity.z)
 		spray.wade(player.position, stride, stride.length(), delta)
-		for echo in echoes:
-			if echo.visible and echo.is_awake() and echo.position.distance_to(player.position) < 12.0:
-				spray.wade(echo.position, HouseLayout.facing(echo.yaw), Echo.CHASE_SPEED, delta)
-	track.record(delta, player.position, player.facing_yaw(), player.flags(), inside.id if inside else -1)
-	for hideout: Hideout in hideouts.values():
-		hideout.occupant = null
-	var pace := 1.0 + 0.3 * clampf(inverse_lerp(QUICKEN_AT, QUICKEN_FULL, time), 0.0, 1.0)
-	for echo in echoes:
-		echo.pace = pace
-		echo.alarm = alarm
-		if echo.dead:
-			echo.dead_for += delta
-			if echo.dead_for >= ECHO_RETURN:
-				echo.rebuild()
-		elif echo.hideout >= 0 and hideouts.has(echo.hideout) and echo.brain.state == EchoBrain.State.ASLEEP:
-			hideouts[echo.hideout].occupant = echo
-	_update_shadowing(delta)
+	_route_in -= delta
+	if _route_in <= 0.0 and not player.falling:
+		_route_in = 0.5
+		route.append(player.position)
+	player.digging = false
 	_update_interaction(delta)
 	_update_ambience(delta)
 	_update_hints()
 	if door.open and player.position.distance_to(layout.exit_point()) < 1.1:
 		_finish()
 		Sound.play(&"escape")
-		escaped.emit(track, shadow_insight, shadowed_time, time)
+		escaped.emit(time, keys_found(), deaths)
 
 
 func _process(_delta: float) -> void:
@@ -199,15 +189,25 @@ func _process(_delta: float) -> void:
 		builder.alarm_pulse = true
 
 
-func _update_shadowing(delta: float) -> void:
-	hud.shadowing = null
-	var skilled := run.level(&"long_shadow") > 0
-	for echo in echoes:
-		if echo.shadowed and Perception.is_shadowing(echo.position, echo.yaw, player.position, Perception.SHADOW_REACH * (1.5 if skilled else 1.0)):
-			hud.shadowing = echo
-	if hud.shadowing:
-		shadowed_time += delta
-		shadow_insight = minf(RunState.SHADOW_CAP, shadow_insight + delta * (1.5 if skilled else 1.0))
+## World rects of every hole in the rooms around a point, on its floor.
+func _holes_near(pos: Vector3, level: int) -> Array[Rect2]:
+	var found: Array[Rect2] = []
+	var here := HouseLayout.room_at(pos)
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var room := Vector3i(here.x + dx, here.y + dz, level)
+			if not HouseLayout.is_open(room, plan.size):
+				continue
+			var origin := HouseLayout.room_origin(room)
+			var cleared := layout.holes(room, plan.size)
+			# No balls inside the ducts either.
+			cleared.append_array(layout.vent_rects(room, plan.size))
+			for hole in cleared:
+				found.append(Rect2(hole.position + Vector2(origin.x, origin.z), hole.size).grow(0.12))
+	# The shader takes the nearest few.
+	var flat := Vector2(pos.x, pos.z)
+	found.sort_custom(func(a: Rect2, b: Rect2) -> bool: return a.get_center().distance_squared_to(flat) < b.get_center().distance_squared_to(flat))
+	return found
 
 
 func _update_interaction(delta: float) -> void:
@@ -225,10 +225,24 @@ func _update_interaction(delta: float) -> void:
 			_must_release = true
 			_leave_hideout()
 		return
+	if player.in_vent():
+		hud.prompt = "Hidden in the vent" if player.vent_hidden() else ""
+		return
+	var mouth := _vent_mouth_near()
+	if not mouth.is_empty() and target == null:
+		hud.prompt = "%s  Crawl in" % Controls.label(&"interact")
+		var into: Vector3 = mouth.grate - mouth.mouth
+		var walking_in := player.crouching and Vector2(player.velocity.x, player.velocity.z).normalized().dot(Vector2(into.x, into.z).normalized()) > 0.6 \
+			and Vector2(player.velocity.x, player.velocity.z).length() > 0.5
+		if pressed or walking_in:
+			_must_release = pressed
+			player.enter_vent(mouth.vent, mouth.at_start)
+		return
 	if target is LostKey:
 		var lost_key: LostKey = target
 		hud.prompt = "Hold %s  Dig out the key" % Controls.label(&"interact")
 		if pressed:
+			player.digging = true
 			player.noise = maxf(player.noise, DIG_NOISE * player.noise_scale)
 			if not Sound.is_playing(&"rattle"):
 				Sound.play(&"rattle", -8.0)
@@ -238,15 +252,42 @@ func _update_interaction(delta: float) -> void:
 		else:
 			_release(lost_key)
 	elif target is Hideout:
-		var hideout: Hideout = target
-		hud.prompt = ("%s  Hide" if hideout.occupant == null else "%s  Hide...  there are fingers round the edge") % Controls.label(&"interact")
+		hud.prompt = "%s  Hide" % Controls.label(&"interact")
 		if pressed:
 			_must_release = true
-			_enter_hideout(hideout)
+			_enter_hideout(target)
+	elif player.climbing:
+		hud.prompt = "%s  Let go" % Controls.label(&"jump")
+	elif _near_ladder():
+		hud.prompt = "Walk into it to climb"
 	elif not door.open and player.position.distance_to(layout.exit_point()) < 1.8:
 		hud.prompt = "The Waking Door is locked. %d %s still to find." % [keys_left(), "key" if keys_left() == 1 else "keys"]
 	else:
 		hud.prompt = ""
+
+
+## A vent mouth you are standing at: {vent, at_start, mouth, grate}, or {}.
+func _vent_mouth_near() -> Dictionary:
+	var here := HouseLayout.room_at(player.position)
+	for vent: Dictionary in layout.vent_rooms.get(here, []):
+		if vent.stage > plan.size:
+			continue
+		var path: PackedVector3Array = vent.path
+		for at_start: bool in [true, false]:
+			var mouth := path[0] if at_start else path[path.size() - 1]
+			var grate := path[1] if at_start else path[path.size() - 2]
+			if HouseLayout.room_at(mouth) == here and Vector2(player.position.x - mouth.x, player.position.z - mouth.z).length() < 1.1 \
+					and absf(player.position.y - mouth.y) < 0.6:
+				return {"vent": vent, "at_start": at_start, "mouth": mouth, "grate": grate}
+	return {}
+
+
+func _near_ladder() -> bool:
+	for ladder in builder.ladders():
+		var flat := Vector2(player.position.x - ladder.bottom.x, player.position.z - ladder.bottom.z)
+		if flat.length() < 1.4 and (absf(player.position.y - ladder.bottom.y) < 1.0 or absf(player.position.y - ladder.top.y) < 0.6):
+			return true
+	return false
 
 
 func _release(lost_key: LostKey) -> void:
@@ -278,23 +319,19 @@ func _find_target() -> Node3D:
 func _on_found() -> void:
 	_last_find = time
 	hud.pulse_keys()
-	door.show_keys(keys.size() - keys_left(), keys.size())
+	door.show_keys(keys_found(), keys.size())
 	if keys_left() > 0:
 		return
 	alarm = true
 	door.unlock()
 	Sound.set_mood(&"alarm")
-	hud.hint("The Waking Door is open. Run. They can all hear it.", 7.0)
+	hud.hint("The Waking Door is open, up on floor 3. Run.", 7.0)
 
 
 func _enter_hideout(hideout: Hideout) -> void:
 	hideout.rustle()
-	# The climb is a noise of its own: a self that heard it can come and
-	# weigh the hole, even when the player is out of its sight.
 	player.noise = maxf(player.noise, 2.0 * player.noise_scale)
-	if hideout.occupant:
-		_on_caught(hideout.occupant)
-		return
+	player.noise_made.emit(&"hide", hideout.position, 3.5 * player.noise_scale)
 	inside = hideout
 	var out := HouseLayout.facing(hideout.rotation.y)
 	player.crouching = false
@@ -302,8 +339,6 @@ func _enter_hideout(hideout: Hideout) -> void:
 	player.position = hideout.position + out * 0.62
 	player.yaw = hideout.rotation.y + PI
 	player.pitch = 0.0
-	for echo in echoes:
-		echo.player_hid(hideout.id, hideout.access)
 
 
 func _leave_hideout() -> void:
@@ -313,13 +348,21 @@ func _leave_hideout() -> void:
 	inside = null
 
 
-func _on_caught(echo: Echo) -> void:
-	if over:
+## Fell into the pit: black for a moment, then awake at the start again. Keys stay found.
+func _on_died(_cause: StringName) -> void:
+	if over or _respawning:
 		return
-	_finish()
-	player.look_towards(echo.global_position + Vector3(0, 1.55, 0))
-	Sound.play(&"caught")
-	caught.emit(echo.track.night, time)
+	_respawning = true
+	deaths += 1
+	Sound.play(&"death", -4.0, 0.8)
+	hud.fade_death("You fell")
+	await get_tree().create_timer(FALL_PAUSE).timeout
+	if not is_inside_tree() or over:
+		return
+	builder.show_around([start_point()])
+	player.respawn(start_point(), _best_view())
+	_respawning = false
+	hud.wake()
 
 
 func _finish() -> void:
@@ -331,20 +374,19 @@ func _finish() -> void:
 func _update_hints() -> void:
 	if run.night == 1:
 		if time > 5.0:
-			_hint_once(&"move", "Find the keys buried in the balls. They jingle and glow. They unlock the Waking Door.")
+			_hint_once(&"move", "Find the keys buried in the balls. They jingle and glow. The Waking Door is on floor 3.")
 		if time > 16.0:
-			_hint_once(&"tools", "%s lantern    %s crouch    %s run    %s map" % [Controls.label(&"lantern"),
-				Controls.label(&"crouch"), Controls.label(&"run"), Controls.label(&"map")])
-	elif run.night == 2:
-		if time > 5.0:
-			_hint_once(&"self", "That thing was you on Monday. It wades Monday's route. Do not let it see or hear you.")
-		if time > 14.0:
-			_hint_once(&"map", "%s  Your map remembers the routes you took." % Controls.label(&"map"))
-	for echo in echoes:
-		if echo.clear_line and echo.visible and echo.position.distance_to(player.position) < 10.0:
-			_hint_once(&"shadow", "Stay close behind a past self, unseen, to gain Insight.")
-	if chasers() > 0:
-		_hint_once(&"chase", "It is awake. Break its line of sight, then hide.")
+			_hint_once(&"tools", "%s flashlight    %s jump    %s crouch    %s run    %s map" % [Controls.label(&"flashlight"),
+				Controls.label(&"jump"), Controls.label(&"crouch"), Controls.label(&"run"), Controls.label(&"map")])
+	if not _vent_mouth_near().is_empty():
+		_hint_once(&"vent", "A vent. Crouch and walk in, or press %s. Look the way you want to crawl; hold %s to creep quietly; keep still to hide." % [Controls.label(&"interact"), Controls.label(&"crouch")])
+	if _near_ladder():
+		_hint_once(&"ladder", "Walk into a ladder to climb it. Look down at the top to climb back down. %s lets go." % Controls.label(&"jump"))
+	if player.battery.is_low() and player.flashlight_on:
+		_hint_once(&"battery", "The flashlight is dying. Switch it off for a while and it will recharge.")
+	var here := HouseLayout.room_at(player.position)
+	if HouseLayout.is_open(here, plan.size) and not layout.gap_in(here, plan.size).is_empty() and layout.gap_in(here, plan.size).deadly:
+		_hint_once(&"gap", "A gap in the floor. There is nothing under floor 1.")
 
 
 func _hint_once(id: StringName, text: String) -> void:
@@ -355,7 +397,7 @@ func _hint_once(id: StringName, text: String) -> void:
 
 ## Muffled while hiding; now and then, balls settle somewhere out of sight.
 func _update_ambience(delta: float) -> void:
-	Sound.muffle = 1.0 if inside else 0.0
+	Sound.muffle = 1.0 if inside else (0.5 if player.in_vent() else 0.0)
 	_settle_in -= delta
 	if _settle_in <= 0.0:
 		_settle_in = randf_range(2.5, 9.0)
@@ -372,7 +414,7 @@ func _balls_at(at: Vector3) -> Array:
 
 ## Wake up facing an open doorway.
 func _best_view() -> float:
-	for step: Vector2i in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1)]:
+	for step: Vector3i in [Vector3i(0, -1, 0), Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0)]:
 		if layout.has_door(plan.start, plan.start + step, plan.size):
 			return atan2(-float(step.x), -float(step.y))
 	return 0.0

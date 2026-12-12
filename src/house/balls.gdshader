@@ -7,6 +7,9 @@ const int WADERS = 12;
 uniform vec4 waders[WADERS];
 uniform float reach = 9.0;
 uniform vec2 middle;
+// Holes in the floor nearby (x0, z0, x1, z1): no balls float over them.
+const int HOLES = 16;
+uniform vec4 holes[HOLES];
 
 varying vec3 tint;
 varying float height_in_pit;
@@ -39,7 +42,12 @@ void vertex() {
 	vec3 dent_dir = normalize(vec3(hash12(id + 3.0) - 0.5, 0.7, hash12(id + 8.0) - 0.5));
 	float dent = step(0.93, hash12(id + 61.7)) * smoothstep(0.55, 0.95, dot(local, dent_dir)) * 0.35;
 	vec3 shaped = VERTEX * size * squash * (1.0 - dent);
-	VERTEX = shaped * mix(0.45, 1.0, edge) + shift;
+	float over_hole = 0.0;
+	for (int i = 0; i < HOLES; i++) {
+		vec4 h = holes[i];
+		over_hole = max(over_hole, step(h.x, centre.x) * step(centre.x, h.z) * step(h.y, centre.z) * step(centre.z, h.w));
+	}
+	VERTEX = (shaped * mix(0.45, 1.0, edge) + shift) * (1.0 - over_hole);
 	wear = hash12(id + 91.0);
 	tint = ball_color(id);
 	height_in_pit = shift.y;

@@ -12,7 +12,7 @@ const KEYS := {
 	&"jump": [KEY_SPACE],
 	&"crouch": [KEY_C, KEY_CTRL],
 	&"interact": [KEY_E],
-	&"lantern": [KEY_F],
+	&"flashlight": [KEY_F],
 	&"map": [KEY_TAB, KEY_M],
 	&"pause": [KEY_ESCAPE],
 }
@@ -21,7 +21,7 @@ const BUTTONS := {
 	&"jump": [JOY_BUTTON_A],
 	&"crouch": [JOY_BUTTON_B],
 	&"interact": [JOY_BUTTON_X],
-	&"lantern": [JOY_BUTTON_Y],
+	&"flashlight": [JOY_BUTTON_Y],
 	&"map": [JOY_BUTTON_BACK],
 	&"pause": [JOY_BUTTON_START],
 	# Godot leaves these two off the gamepad.
@@ -39,8 +39,8 @@ const AXES := {
 	&"look_right": [JOY_AXIS_RIGHT_X, 1.0],
 	&"run": [JOY_AXIS_TRIGGER_LEFT, 1.0],
 }
-const KEY_NAMES := {&"run": "Shift", &"jump": "Space", &"crouch": "C", &"interact": "E", &"lantern": "F", &"map": "Tab", &"pause": "Esc"}
-const PAD_NAMES := {&"run": "LT", &"jump": "A", &"crouch": "B", &"interact": "X", &"lantern": "Y", &"map": "Back", &"pause": "Start"}
+const KEY_NAMES := {&"run": "Shift", &"jump": "Space", &"crouch": "C", &"interact": "E", &"flashlight": "F", &"map": "Tab", &"pause": "Esc"}
+const PAD_NAMES := {&"run": "LT", &"jump": "A", &"crouch": "B", &"interact": "X", &"flashlight": "Y", &"map": "Back", &"pause": "Start"}
 
 var using_pad := false
 

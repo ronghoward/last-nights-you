@@ -70,7 +70,7 @@ func test_keyboard_from_title_to_walking() -> void:
 	await _tap(KEY_C)
 	assert_true(player.crouching)
 	await _tap(KEY_F)
-	assert_true(player.lantern_on)
+	assert_true(player.flashlight_on)
 	await _tap(KEY_TAB)
 	assert_true(main.night.hud.map.visible)
 

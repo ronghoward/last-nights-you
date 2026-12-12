@@ -31,6 +31,8 @@ static func add(b: MeshBatch, kind: StringName, tint: Color, other: Color) -> vo
 				b.add(&"ring", Transform3D(Basis.from_scale(Vector3(0.84, 0.5, 0.84)), Vector3(0, 1.07 + i * 1.06, 0)), tint.darkened(0.5))
 		&"slide":
 			b.cushion(Vector3(-0.75, 1.1, 0), Vector3(0.7, 2.2, s.z), 0.06, other)
+			# A padded step on the front of the tower, to climb up to the top deck.
+			b.cushion(Vector3(-0.75, 0.55, 0.72), Vector3(0.7, 1.1, 0.4), 0.06, tint.darkened(0.15))
 			var angle := -0.92
 			var tilt := Transform3D(Basis(Vector3.BACK, angle), Vector3(0.35, 1.2, 0))
 			var chute := Color(tint).lightened(0.08)
@@ -52,18 +54,25 @@ static func add(b: MeshBatch, kind: StringName, tint: Color, other: Color) -> vo
 			b.cylinder(Vector3(0, 0.46, 0), 0.84, 0.92, tint)
 			b.add(&"ring", Transform3D(Basis.from_scale(Vector3(1.74, 1.3, 1.74)), Vector3(0, 0.9, 0)), other)
 			b.cylinder(Vector3(0, 0.93, 0), 0.72, 0.06, tint.lightened(0.1))
-		&"climb":
-			# Padded climbing frame: uprights, cross bars and coloured holds
-			# standing on the pit floor (y = 0) against the wall it faces.
-			b.add(&"box", Transform3D(Basis.from_scale(Vector3(s.x, s.y, 0.12)), Vector3(0, s.y / 2, -0.06)), tint.darkened(0.35), P.VINYL)
-			for side: float in [-1.0, 1.0]:
-				b.cushion(Vector3(side * (s.x / 2 - 0.07), s.y / 2, 0.02), Vector3(0.14, s.y, 0.16), 0.05, other)
-			for bar in 4:
-				b.add(&"cylinder", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3(0.05, 0.9, 0.05)), Vector3(0, 0.5 + bar * 0.52, 0.06)), IRON, P.METAL)
-			var hold_rng := RandomNumberGenerator.new()
-			hold_rng.seed = int(absf(s.x * 1000.0)) + 7
-			for hold in 14:
-				var hy := 0.35 + hold_rng.randf() * (s.y - 0.7)
-				var hx := hold_rng.randf_range(-s.x / 2 + 0.25, s.x / 2 - 0.25)
-				var hc := Color.from_hsv(hold_rng.randf(), 0.65, 0.8)
-				b.ball(Vector3(hx, hy, 0.1), Vector3(0.16, 0.11, 0.1), hc)
+		&"beam":
+			for x: float in [-1.2, 1.2]:
+				b.cushion(Vector3(x, 0.15, 0), Vector3(0.4, 0.3, 0.5), 0.06, other)
+			b.cushion(Vector3(0, 0.36, 0), Vector3(s.x, 0.18, s.z), 0.07, tint)
+		&"cubes":
+			b.cushion(Vector3(-0.45, 0.325, 0), Vector3(0.9, 0.65, s.z), 0.08, other)
+			b.cushion(Vector3(0.45, 0.65, 0), Vector3(0.9, 1.3, s.z), 0.08, tint)
+			b.cushion(Vector3(0.45, 0.65, 0), Vector3(0.92, 0.1, s.z + 0.02), 0.03, other)
+		&"tunnel":
+			for z: float in [-1.0, 1.0]:
+				b.cushion(Vector3(0, 0.55, z * (s.z / 2 - 0.07)), Vector3(s.x, 1.1, 0.14), 0.05, tint)
+			b.cushion(Vector3(0, s.y - 0.08, 0), Vector3(s.x, 0.16, s.z), 0.06, other)
+			for x: float in [-1.0, 1.0]:
+				b.add(&"ring", Transform3D(Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(1.2, 0.5, 1.2)), Vector3(x * (s.x / 2 - 0.04), 0.6, 0)), other)
+		&"pipe":
+			var segments := 14
+			for i in segments:
+				var angle := TAU * i / segments
+				var at := Vector3(0, 0.62 + sin(angle) * 0.56, cos(angle) * 0.56)
+				b.add(&"box", Transform3D(Basis(Vector3.RIGHT, -angle) * Basis.from_scale(Vector3(s.x, 0.1, 0.27)), at), tint if i % 2 == 0 else tint.darkened(0.12))
+			for x: float in [-1.0, 1.0]:
+				b.add(&"ring", Transform3D(Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(1.3, 0.4, 1.3)), Vector3(x * (s.x / 2), 0.62, 0)), other)

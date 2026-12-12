@@ -156,8 +156,8 @@ func _on_buy(id: StringName, gained: int) -> void:
 		_show(Screens.morning(run, gained, _on_buy.bind(gained), start_night))
 
 
-func _on_escaped(track: EchoTrack, shadow_insight: float, shadowed: float, time: float) -> void:
-	var gained := run.complete_night(track, shadow_insight, shadowed, time)
+func _on_escaped(time: float, keys_found: int, deaths: int) -> void:
+	var gained := run.complete_night(time, keys_found, deaths)
 	var won := run.nights_survived() == RunState.WEEK
 	Store.save_run(run)
 	Store.note_progress(run.nights_survived(), won)
@@ -173,9 +173,8 @@ func _on_escaped(track: EchoTrack, shadow_insight: float, shadowed: float, time:
 		show_morning(gained)
 
 
-func _on_caught(by_night: int, time: float) -> void:
+func _on_caught(who: String, time: float) -> void:
 	var alive := run.lose_lucidity(time)
-	var who := Echo.day_name(by_night)
 	if alive:
 		Store.save_run(run)
 	else:
@@ -183,7 +182,7 @@ func _on_caught(by_night: int, time: float) -> void:
 	await get_tree().create_timer(0.7).timeout
 	await _drop_curtain(Color(0.01, 0.015, 0.05), 0.5)
 	if alive:
-		_show(Screens.message("%s's you caught you" % who, "Lucidity left: %d\nThe night begins again." % run.lucidity))
+		_show(Screens.message("%s caught you" % who, "Lucidity left: %d\nThe night begins again." % run.lucidity))
 		await get_tree().create_timer(CAUGHT_PAUSE).timeout
 		start_night()
 	else:
@@ -238,7 +237,7 @@ func _scale_rendering() -> void:
 		RenderingServer.environment_set_sdfgi_frames_to_converge(RenderingServer.ENV_SDFGI_CONVERGE_IN_15_FRAMES)
 		# The strip lights flicker: bounced light has to keep up with them.
 		RenderingServer.environment_set_sdfgi_frames_to_update_light(RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_2_FRAMES)
-		# 160x128 fog slices are heavy; 128x96 keeps the shafts and the lantern cone.
+		# 160x128 fog slices are heavy; 128x96 keeps the shafts and the flashlight beam.
 		RenderingServer.environment_set_volumetric_fog_volume_size(128, 96)
 		RenderingServer.environment_set_volumetric_fog_filter_active(true)
 	else:

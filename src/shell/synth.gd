@@ -51,7 +51,42 @@ static func all() -> Dictionary[StringName, AudioStreamWAV]:
 	made[&"alarm"] = _wav(_alarm(), true)
 	made[&"drone"] = _wav(_drone(), true)
 	made[&"dread"] = _wav(_dread(rng), true)
+	made[&"wind"] = _wav(_wind(rng), true)
+	made[&"rung"] = _wav(_noise_hit(rng, 0.09, 45.0, 0.85, 0.45))
+	made[&"vent_bang"] = _wav(_sheet_metal(rng, 0.7, [143.0, 311.0, 587.0, 911.0], 0.55))
+	made[&"grate"] = _wav(_sheet_metal(rng, 0.45, [420.0, 1130.0, 1870.0], 0.35))
 	return made
+
+
+## A knock on thin sheet metal: a thud, then a few ringing, wobbling partials.
+static func _sheet_metal(rng: RandomNumberGenerator, seconds: float, partials: Array, level: float) -> PackedFloat32Array:
+	var out := _buffer(seconds)
+	var low := 0.0
+	for i in out.size():
+		var t := float(i) / RATE
+		low += (rng.randf_range(-1.0, 1.0) - low) * _k(0.2)
+		var ring := 0.0
+		for k in partials.size():
+			var f: float = partials[k] * (1.0 + 0.004 * sin(TAU * 7.0 * t + k))
+			ring += sin(TAU * f * t + k * 1.7) * exp(-t * (6.0 + k * 3.0)) / (1.0 + k * 0.6)
+		out[i] = (low * NOISE * exp(-t * 60.0) * 1.4 + ring * 0.6) * level
+	return out
+
+
+## Cold air rising out of the pit: low rushing noise that swells and sags.
+static func _wind(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var out := _buffer(6.0)
+	var low := 0.0
+	var lower := 0.0
+	for i in out.size():
+		var t := float(i) / RATE
+		low += (rng.randf_range(-1.0, 1.0) - low) * _k(0.035)
+		lower += (low - lower) * _k(0.02)
+		var swell := 0.6 + 0.4 * sin(TAU * t / 6.0) * sin(TAU * t / 3.0 + 1.1)
+		# Seamless loop: fade the ends into each other.
+		var edge := clampf(minf(t, 6.0 - t) / 0.4, 0.0, 1.0)
+		out[i] = lower * 5.5 * swell * edge
+	return out
 
 
 static func _wav(samples: PackedFloat32Array, loop := false) -> AudioStreamWAV:

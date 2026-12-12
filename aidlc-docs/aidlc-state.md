@@ -55,10 +55,25 @@
 |---|---|---|
 | 2 | Endless ball pit, pale monster, keys, easier, realistic rendering (`inception/requirements/change-request-2.md`) | COMPLETE |
 | 5 | Realism pass: GI, volumetrics, monster IK and skin relief, physics balls, clutter, camera feel, 32 kHz audio and occlusion (`inception/requirements/change-request-5.md`) | COMPLETE (pending playtest) |
+| 6 | Floors, bigger map, sketch monster, pitfall death/respawn, flashlight, confetti lobby, online co-op, self-aware monster, jumpscare (`inception/requirements/change-request-6.md`) | IN PROGRESS - Requirements, User Stories approved; INCEPTION done; CONSTRUCTION - world and monster Functional Designs approved; NFR Requirements and NFR Design done (AI-approved window); Amendment A1 (vents) approved; unit 1 world Code Generation done (incl. vents); unit 2 monster Code Generation in progress |
 | 3 | Remove shotgun, deeper procedural audio, heights (raised deck rooms + climb), player animations, multiplayer-ready architecture | IN PROGRESS (audio + heights done; animations and multiplayer architecture next) |
 
 ## Current Status
-- **Next Step**: User playtest and the manual checks in `construction/build-and-test/e2e-test-instructions.md`
+- **Next Step**: CR6 - unit 2 monster code generation (steps 3-8 written, wiring into Night next), then user playtest
+
+### CR6 stage plan
+- [x] Requirements Analysis
+- [x] User Stories
+- [x] Workflow Planning
+- [x] Application Design
+- [x] Units Generation (world, monster, game, co-op)
+- [ ] Functional Design - EXECUTE per unit (world done, monster done; game and co-op later)
+- [x] NFR Requirements (approved by user)
+- [x] NFR Design (AI-approved under user authorisation)
+- [ ] Infrastructure Design - SKIP (no servers)
+- [ ] Code Generation - EXECUTE per unit (branch cr6-floors-coop): world done and committed; monster in progress
+- [ ] Build and Test - EXECUTE
+- **CR6 approval mode**: stop for explicit approval at each stage (no auto-approve)
 
 ## Workflow Preferences
 - For this first build the user asked for all questions to be answered by the AI and recommendations auto-approved. Ask again for later changes.

@@ -17,6 +17,8 @@ var _materials: Dictionary[Color, StandardMaterial3D] = {}
 var _palette: Callable
 var _owed := 0.0
 var _rng := RandomNumberGenerator.new()
+var _floor_body: StaticBody3D
+var _level := 0
 
 
 ## `palette`: func(position: Vector3) -> Array of Colors, the balls of that room.
@@ -24,6 +26,7 @@ func build(palette: Callable) -> void:
 	_palette = palette
 	_rng.seed = 77
 	var floor_body := StaticBody3D.new()
+	_floor_body = floor_body
 	floor_body.collision_layer = SEA_LAYER
 	floor_body.collision_mask = 0
 	var surface := CollisionShape3D.new()
@@ -70,26 +73,28 @@ func build(palette: Callable) -> void:
 
 ## Wading at `speed` m/s for `delta` seconds throws up a few balls ahead of `at`.
 func wade(at: Vector3, heading: Vector3, speed: float, delta: float) -> void:
-	if at.y > HouseLayout.BALLS + 0.4 or speed < 0.6:
+	var base := _follow_floor(at)
+	if at.y - base > HouseLayout.BALLS + 0.4 or speed < 0.6:
 		return
 	_owed += delta * clampf(speed - 0.4, 0.0, 6.0) * 1.6
 	while _owed >= 1.0:
 		_owed -= 1.0
 		var flat := Vector3(heading.x, 0.0, heading.z).normalized()
 		var side := flat.cross(Vector3.UP)
-		var spot := Vector3(at.x, HouseLayout.BALLS, at.z) + flat * _rng.randf_range(0.2, 0.45) + side * _rng.randf_range(-0.3, 0.3)
+		var spot := Vector3(at.x, base + HouseLayout.BALLS, at.z) + flat * _rng.randf_range(0.2, 0.45) + side * _rng.randf_range(-0.3, 0.3)
 		var push := flat * speed * _rng.randf_range(0.35, 0.8) + side * _rng.randf_range(-0.6, 0.6) + Vector3.UP * _rng.randf_range(0.8, 0.6 + speed * 0.45)
 		_throw(spot, push)
 
 
 ## A body dropping into the pit: a ring of balls bursts outward.
 func splash(at: Vector3, strength: float) -> void:
-	if at.y > HouseLayout.BALLS + 0.6:
+	var base := _follow_floor(at)
+	if at.y - base > HouseLayout.BALLS + 0.6:
 		return
 	for i in int(6 + 10 * clampf(strength, 0.0, 1.5)):
 		var angle := _rng.randf() * TAU
 		var out := Vector3(cos(angle), 0.0, sin(angle))
-		var spot := Vector3(at.x, HouseLayout.BALLS, at.z) + out * _rng.randf_range(0.25, 0.5)
+		var spot := Vector3(at.x, base + HouseLayout.BALLS, at.z) + out * _rng.randf_range(0.25, 0.5)
 		_throw(spot, out * _rng.randf_range(0.6, 1.8) * strength + Vector3.UP * _rng.randf_range(1.2, 2.6) * strength)
 
 
@@ -142,3 +147,12 @@ func _material(color: Color) -> StandardMaterial3D:
 		plastic.rim = 0.15
 		_materials[color] = plastic
 	return _materials[color]
+
+
+## The invisible ball surface the spray bounces on moves to the floor in use.
+func _follow_floor(at: Vector3) -> float:
+	var level := HouseLayout.level_at(at.y)
+	if level != _level and _floor_body:
+		_level = level
+		_floor_body.position.y = HouseLayout.floor_y(level) + HouseLayout.BALLS - 0.06
+	return HouseLayout.floor_y(level)

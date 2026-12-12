@@ -1,37 +1,185 @@
 extends Node
-## Renders a past self up close, awake and staring at the camera, for visual
-## checks of skin, mouth and drool. Not exported.
-## godot --path . res://tools/closeup.tscn -- out=/some/file.jpg
+## Look at the Tall One: it stands in a room of the house and you walk round it.
+## Drag with the mouse to orbit, wheel to zoom, keys to change what it does.
+## godot --path . res://tools/closeup.tscn
+## For a still picture: -- out=/some/file.jpg [stance=stand] [view=front|side|face|back] [mouth=0.5] [light=work]
+## A vent instead, from outside its grate or crawling inside: -- out=/some/file.jpg vent=out|in
 
-var frames := 0
+const HELP := "Drag: orbit   Wheel: zoom   1 stand  2 listen  3 stalk  4 run  5 jumpscare\nM mouth   F flashlight   L work light   W walk   H head close-up   Esc quit"
+
 var backdrop: Backdrop
-var out := "user://closeup.jpg"
+var body := TallBody.new()
+var flashlight := Flashlight.new()
+var work := DirectionalLight3D.new()
+var out := ""
+var view := "front"
+var frames := 0
+var yaw := 0.3
+var pitch := 0.12
+var distance := 4.2
+var target_height := 1.6
+var walking := false
+var walk_angle := 0.0
+var dragging := false
+var centre := Vector3.ZERO
+var label := Label.new()
+
+
+var vent_night: Night
+var vent_view := ""
 
 
 func _ready() -> void:
 	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("out="):
+		if argument.begins_with("vent="):
+			vent_view = argument.substr(5)
+		elif argument.begins_with("out="):
 			out = argument.substr(4)
+	if vent_view != "":
+		_show_vent()
+		return
 	backdrop = Backdrop.new()
 	add_child(backdrop)
+	backdrop.set_process(false)
+	centre = HouseLayout.room_centre(Vector3i(1, 1, 0))
+	add_child(body)
+	body.position = centre
+	var camera: Camera3D = backdrop._camera
+	camera.fov = 50.0
+	flashlight.setup(Battery.new())
+	camera.add_child(flashlight)
+	flashlight.position = Vector3(0.2, -0.15, 0)
+	flashlight.set_on(true)
+	work.rotation = Vector3(-0.7, 0.6, 0)
+	work.light_energy = 0.8
+	work.visible = false
+	add_child(work)
+	for argument in OS.get_cmdline_user_args():
+		var pair := argument.split("=", true, 1)
+		if pair.size() < 2:
+			continue
+		match pair[0]:
+			"out":
+				out = pair[1]
+			"stance":
+				body.stance = StringName(pair[1])
+			"mouth":
+				body.mouth = float(pair[1])
+			"light":
+				work.visible = pair[1] == "work"
+			"view":
+				view = pair[1]
+	if out != "":
+		match view:
+			"side":
+				yaw = PI * 0.5
+				distance = 3.3
+			"back":
+				yaw = PI
+			"face":
+				distance = 1.0
+				target_height = -1.0
+				pitch = 0.02
+			_:
+				yaw = 0.25
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	label.text = HELP
+	label.position = Vector2(16, 12)
+	label.add_theme_color_override(&"font_color", Color(1, 1, 1, 0.8))
+	label.visible = out == ""
+	layer.add_child(label)
+
+
+## A night with the player at the first vent: outside its grate, or inside it.
+func _show_vent() -> void:
+	vent_night = Night.new()
+	vent_night.setup(RunState.begin(11, false))
+	add_child(vent_night)
+	var vent: Dictionary = vent_night.layout.open_vents(vent_night.plan.size)[0]
+	for room: Vector3i in vent.rooms:
+		vent_night.builder.build_now(room)
+	var path: PackedVector3Array = vent.path
+	var player := vent_night.player
+	player.driver = func(_p: Player, _d: float) -> Dictionary: return {"dir": Vector3.ZERO, "run": false, "crouch": true, "vent": 0.0}
+	player.set_flashlight(true)
+	if vent_view == "in":
+		player.place(path[0], 0.0)
+		player.enter_vent(vent, true)
+		player.vent_s = 2.0
+		player.position = Player.vent_point(path, 2.0)[0]
+		player.look_towards(path[2] + Vector3(0, 0.38, 0))
+	else:
+		var back := (path[0] - path[1]) * Vector3(1, 0, 1)
+		player.driver = func(_p: Player, _d: float) -> Dictionary: return {"dir": Vector3.ZERO, "run": false, "crouch": false, "vent": 0.0}
+		player.place(path[0] + back.normalized() * 2.2, 0.0)
+		player.look_towards(path[1] + Vector3(0, -0.3, 0))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_LEFT:
+			dragging = button.pressed
+		elif button.button_index == MOUSE_BUTTON_WHEEL_UP and button.pressed:
+			distance = maxf(0.6, distance * 0.9)
+		elif button.button_index == MOUSE_BUTTON_WHEEL_DOWN and button.pressed:
+			distance = minf(9.0, distance * 1.1)
+	elif event is InputEventMouseMotion and dragging:
+		var motion := event as InputEventMouseMotion
+		yaw -= motion.relative.x * 0.006
+		pitch = clampf(pitch + motion.relative.y * 0.004, -0.4, 1.2)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match (event as InputEventKey).keycode:
+			KEY_1:
+				body.stance = &"stand"
+			KEY_2:
+				body.stance = &"listen"
+			KEY_3:
+				body.stance = &"stalk"
+			KEY_4:
+				body.stance = &"run"
+				walking = true
+			KEY_5:
+				body.stance = &"scare"
+				body.mouth = 1.0
+			KEY_M:
+				body.mouth = 0.0 if body.mouth > 0.2 else (1.0 if body.stance == &"scare" else 0.45)
+			KEY_F:
+				flashlight.set_on(not flashlight.lit)
+			KEY_L:
+				work.visible = not work.visible
+			KEY_W:
+				walking = not walking
+			KEY_H:
+				target_height = -1.0 if target_height > 0.0 else 1.6
+				distance = 1.0 if target_height < 0.0 else 4.2
+			KEY_ESCAPE:
+				get_tree().quit()
 
 
 func _process(delta: float) -> void:
 	frames += 1
-	if frames < 3:
+	if vent_night:
+		if out != "" and frames == 90:
+			get_viewport().get_texture().get_image().save_jpg(out, 0.9)
+			get_tree().quit()
 		return
-	backdrop.set_process(false)
-	var echo: Echo = backdrop._echoes[0]
-	var head := echo.global_position + Vector3(0, 2.2, 0)
-	var cam: Camera3D = backdrop._camera
-	cam.fov = 45.0
-	var front := HouseLayout.facing(echo.yaw)
-	cam.global_position = echo.global_position + front * 1.5 + Vector3(0.35, 1.9, 0)
-	cam.look_at(head - Vector3(0, 0.15, 0))
-	echo._body.focus_point = cam.global_position
-	echo._body.focus = 1.0
-	echo._body.reach = 1.0
-	echo.idle(delta, 1.0 if frames > 60 else 0.6)
-	if frames == 150:
+	if walking:
+		var speed := 3.2 if body.stance == &"run" else 0.9
+		var radius := 1.6
+		walk_angle += speed * delta / radius
+		body.position = centre + Vector3(sin(walk_angle), 0, cos(walk_angle)) * radius
+		body.rotation.y = walk_angle + PI * 0.5
+		body.moved = speed * delta
+	var camera: Camera3D = backdrop._camera
+	var look := body.position + Vector3(0, target_height, 0) if walking else centre + Vector3(0, target_height, 0)
+	if target_height < 0.0:
+		look = body.head_position()
+	var around := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+	camera.global_position = look + around * distance
+	camera.look_at(look)
+	body.focus_point = camera.global_position
+	if out != "" and frames == 90:
 		get_viewport().get_texture().get_image().save_jpg(out, 0.9)
 		get_tree().quit()

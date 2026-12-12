@@ -74,7 +74,7 @@ static func adjust(env: Environment, settings: Dictionary, cats_eyes: bool) -> v
 	env.ssil_intensity = 0.9
 
 	# Haze that the lamps light from inside: shafts under each strip light,
-	# and the lantern's cone hanging in the air.
+	# and the flashlight's beam hanging in the air.
 	env.volumetric_fog_enabled = detailed
 	env.volumetric_fog_density = 0.0075
 	env.volumetric_fog_albedo = Color(0.76, 0.78, 0.82)

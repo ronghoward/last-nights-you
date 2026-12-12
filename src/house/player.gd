@@ -1,6 +1,20 @@
 class_name Player
 extends CharacterBody3D
-## The dreamer: movement, look, stance, lantern and noise.
+## The dreamer: movement, look, stance, flashlight, ladders, climbing up onto
+## things, falling, and the noise all of it makes.
+
+signal noise_made(kind: StringName, at: Vector3, loudness: float)
+signal died(cause: StringName)
+
+const RUN_FLAG := 1
+const CROUCH_FLAG := 2
+const HIDDEN_FLAG := 4
+const FLASH_FLAG := 8
+const CLIMB_FLAG := 16
+const AIR_FLAG := 32
+const DIG_FLAG := 64
+const MANTLE_FLAG := 128
+const VENT_FLAG := 256
 
 const WALK := 3.0
 const RUN := 5.2
@@ -17,18 +31,124 @@ const RUN_NOISE := 8.0
 ## to feel like a child's jump rather than a superpower.
 const JUMP_SPEED := 4.6
 const JUMP_COST := 0.12
+## Pulling yourself up onto something in front of you.
+const MANTLE_LOW := 0.35
+const MANTLE_HIGH := 1.4
+const MANTLE_TIME := 0.35
+const MANTLE_COST := 0.08
+const LADDER_SPEED := 2.2
+const NET_SPEED := 1.6
+const RUNG := 0.4
+## Crawling a vent: normal and creeping (crouch held), the eye low in the duct.
+const CRAWL := 1.4
+const CREEP := 0.7
+const CRAWL_EYE := 0.38
+const BANG_EVERY := 0.7
+## Keeping still this long in a vent hides you.
+const VENT_HIDE := 1.0
+## Noise each thing makes: about how many metres it carries along an open route.
+const LOUDNESS := {
+	&"step_walk": 2.5, &"step_run": 8.0, &"jump": 3.0, &"mantle": 2.5, &"ladder": 4.0, &"net": 5.0,
+	&"flash_click": 3.0, &"spray": 5.0, &"gasp": 4.0, &"breath": 3.0, &"vent": 6.0, &"vent_creep": 2.5, &"grate": 3.0,
+}
 
 ## Changed by Habits.
 var noise_scale := 1.0
 var stamina_scale := 1.0
+var climb_scale := 1.0
 
 var stamina := 1.0
 var winded := false
 var running := false
 var crouching := false
-var lantern_on := false
+var flashlight_on := false
 var hidden := false
 var frozen := false
+## Set by Night while digging a key out.
+var digging := false
+## Into a vent at one of its mouths: `at_start` is the end of its path you are at.
+func enter_vent(new_vent: Dictionary, at_start: bool) -> void:
+	vent = new_vent
+	vent_s = 0.0 if at_start else HouseLayout.vent_length(vent)
+	_vent_dir = 1.0 if at_start else -1.0
+	vent_still = 0.0
+	_bang = 0.0
+	climbing = null
+	running = false
+	crouching = true
+	velocity = Vector3.ZERO
+	_collider.disabled = true
+	Sound.play(&"grate", -8.0, randf_range(0.9, 1.1))
+	_make_noise(&"grate")
+
+
+## Out of the vent at the end you reached, crouched on the floor.
+func leave_vent() -> void:
+	var path: PackedVector3Array = vent.path
+	position = path[0] if vent_s <= 0.0 else path[path.size() - 1]
+	vent = {}
+	vent_still = 0.0
+	crouching = true
+	velocity = Vector3.ZERO
+	_collider.disabled = false
+	Sound.play(&"grate", -8.0, randf_range(0.8, 0.95))
+	_make_noise(&"grate")
+
+
+## Where on a vent's path a distance along it is, and which way it runs there.
+static func vent_point(path: PackedVector3Array, s: float) -> Array[Vector3]:
+	var left := s
+	for i in range(1, path.size()):
+		var piece := path[i].distance_to(path[i - 1])
+		if left <= piece or i == path.size() - 1:
+			var t := clampf(left / maxf(piece, 0.001), 0.0, 1.0)
+			return [path[i - 1].lerp(path[i], t), (path[i] - path[i - 1]).normalized()]
+		left -= piece
+	return [path[path.size() - 1], Vector3.FORWARD]
+
+
+## Crawling: forward goes the way you face along the duct (up a shaft when
+## you look up), back goes the other way; leaving at either mouth.
+func _crawl(delta: float, push: float, creep: bool) -> void:
+	var path: PackedVector3Array = vent.path
+	var length := HouseLayout.vent_length(vent)
+	var here := vent_point(path, vent_s)
+	if not driver.is_valid():
+		var facing := -camera.global_basis.z
+		var along := facing.dot(here[1])
+		if absf(along) > 0.2:
+			_vent_dir = signf(along)
+	var speed := (CREEP if creep else CRAWL) * climb_scale
+	var step := clampf(push, -1.0, 1.0) * _vent_dir * speed * delta
+	vent_s += step
+	if absf(step) < 0.0001:
+		vent_still += delta
+	else:
+		vent_still = 0.0
+		_bang += absf(step)
+		if _bang >= BANG_EVERY:
+			_bang -= BANG_EVERY
+			Sound.play(&"vent_bang", -16.0 if creep else -8.0, randf_range(0.85, 1.15))
+			_make_noise(&"vent_creep" if creep else &"vent")
+	if vent_s <= 0.0 or vent_s >= length:
+		vent_s = clampf(vent_s, 0.0, length)
+		leave_vent()
+		return
+	position = vent_point(path, vent_s)[0]
+	velocity = Vector3.ZERO
+	_refill(delta)
+
+
+## Dropping into the pit: no way back.
+var falling := false
+var climbing: Ladder
+## The vent you are crawling through, or empty; how far along its path (metres).
+var vent: Dictionary = {}
+var vent_s := 0.0
+## Seconds you have kept still in the vent.
+var vent_still := 0.0
+var _vent_dir := 1.0
+var _bang := 0.0
 var noise := 0.0
 var yaw := 0.0
 var pitch := 0.0
@@ -37,11 +157,18 @@ var sensitivity := 1.0
 var driver := Callable()
 
 var camera := Camera3D.new()
-var lantern := SpotLight3D.new()
-var lantern_fill := OmniLight3D.new()
-## Set by Night: whose past selves wade its routes.
+var battery := Battery.new()
+var flashlight := Flashlight.new()
+## Set by Night: the night this dreamer is in.
 var night: Night
-var _lantern_model: MeshInstance3D
+var _torch_model: MeshInstance3D
+var _climb_moved := 0.0
+var _mantle_time := -1.0
+var _mantle_from := Vector3.ZERO
+var _mantle_to := Vector3.ZERO
+var _mantle_crouch := false
+var _breath_noise := 0.0
+var _wind: AudioStreamPlayer
 var _shape := CapsuleShape3D.new()
 var _collider := CollisionShape3D.new()
 var _rest := 0.0
@@ -58,8 +185,6 @@ var _jump_frame := -1
 var _jump_held := false
 ## Physics ticks, so a jump lasts exactly its take-off frame.
 var _physics_frames := 0
-var _lantern_energy := 3.2
-var _fill_energy := 0.5
 var _breath: AudioStreamPlayer
 ## Camera feel: roll from strafing, a spring that dips on landing, the run's
 ## wider view, and a tremor when something is close.
@@ -87,25 +212,16 @@ func _ready() -> void:
 	camera.far = 170.0
 	camera.position.y = STAND_EYE
 	add_child(camera)
-	lantern.light_color = Color(1.0, 0.80, 0.52)
-	lantern.light_energy = 3.2
-	_lantern_energy = lantern.light_energy
-	lantern.spot_range = 13.0
-	lantern.spot_angle = 42.0
-	lantern.spot_angle_attenuation = 1.4
-	lantern.shadow_enabled = true
-	lantern.position = Vector3(0.28, -0.28, -0.1)
-	camera.add_child(lantern)
-	lantern_fill.light_color = Color(1.0, 0.75, 0.45)
-	lantern_fill.light_energy = 0.5
-	_fill_energy = lantern_fill.light_energy
-	lantern_fill.omni_range = 4.0
-	camera.add_child(lantern_fill)
+	flashlight.setup(battery)
+	flashlight.calm = Store.settings.reduce_flashing
+	flashlight.position = Vector3(0.28, -0.26, -0.2)
+	camera.add_child(flashlight)
 	var batch := MeshBatch.new()
-	batch.cylinder(Vector3(0, -0.07, 0), 0.05, 0.02, FurnitureModels.IRON)
-	batch.cylinder(Vector3(0, 0.0, 0), 0.036, 0.12, Color(1.0, 0.78, 0.45), MeshBatch.Pattern.PLAIN, 1.3)
-	batch.cone(Vector3(0, 0.085, 0), 0.055, 0.05, FurnitureModels.IRON)
-	# Your own hand round the lantern, and a pyjama sleeve back to the elbow.
+	# A rubber torch pointing ahead, its lens glowing.
+	batch.add(&"cylinder", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3(0.034, 0.2, 0.034)), Vector3(0, -0.08, -0.06)), Color(0.12, 0.12, 0.13), MeshBatch.Pattern.PLAIN)
+	batch.add(&"cylinder", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3(0.05, 0.06, 0.05)), Vector3(0, -0.08, -0.18)), Color(0.85, 0.2, 0.12))
+	batch.add(&"cylinder", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3(0.042, 0.01, 0.042)), Vector3(0, -0.08, -0.212)), Color(1.0, 0.95, 0.85), MeshBatch.Pattern.PLAIN, 1.6)
+	# Your own hand round the torch, and a pyjama sleeve back to the elbow.
 	var skin := Color(0.86, 0.68, 0.58)
 	batch.ball(Vector3(0.0, -0.105, 0.0), Vector3(0.085, 0.07, 0.09), skin)
 	for i in 4:
@@ -118,14 +234,18 @@ func _ready() -> void:
 	batch.add(&"cylinder", Transform3D(along * Basis.from_scale(Vector3(0.062, 0.05, 0.062)), wrist + sleeve.normalized() * 0.03), skin)
 	batch.add(&"cylinder", Transform3D(along * Basis.from_scale(Vector3(0.1, sleeve.length(), 0.1)), wrist + sleeve * 0.5 + sleeve.normalized() * 0.04), Color(0.46, 0.52, 0.68), MeshBatch.Pattern.WOOD)
 	batch.add(&"cylinder", Transform3D(along * Basis.from_scale(Vector3(0.106, 0.025, 0.106)), wrist + sleeve.normalized() * 0.06), Color(0.82, 0.84, 0.9))
-	_lantern_model = batch.commit()
-	_lantern_model.layers = HouseBuilder.MOVING_LAYER
-	_lantern_model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_torch_model = batch.commit()
+	_torch_model.layers = HouseBuilder.MOVING_LAYER
+	_torch_model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_arm = Node3D.new()
 	_arm.position = Vector3(0.42, -0.34, -0.72)
 	camera.add_child(_arm)
-	_arm.add_child(_lantern_model)
-	set_lantern(false)
+	_arm.add_child(_torch_model)
+	set_flashlight(false)
+	_wind = AudioStreamPlayer.new()
+	_wind.stream = Sound.stream(&"wind")
+	_wind.volume_db = -80.0
+	add_child(_wind)
 	_breath = AudioStreamPlayer.new()
 	_breath.stream = Sound.stream(&"breath")
 	_breath.volume_db = -60.0
@@ -134,7 +254,7 @@ func _ready() -> void:
 
 
 ## Dust hanging in the air around you: invisible in the dark, glinting where
-## a strip light or the lantern catches it.
+## a strip light or the torch catches it.
 func add_dust() -> void:
 	var dust := GPUParticles3D.new()
 	dust.amount = 900
@@ -194,7 +314,18 @@ func place(pos: Vector3, new_yaw: float) -> void:
 
 
 func eye_position() -> Vector3:
+	if in_vent():
+		return global_position + Vector3(0, CRAWL_EYE, 0)
 	return global_position + Vector3(0, CROUCH_EYE if crouching else STAND_EYE, 0)
+
+
+func in_vent() -> bool:
+	return not vent.is_empty()
+
+
+## Hidden in a vent by keeping still.
+func vent_hidden() -> bool:
+	return in_vent() and vent_still >= VENT_HIDE
 
 
 ## Facing as a world direction angle, where 0 looks along +Z.
@@ -203,15 +334,47 @@ func facing_yaw() -> float:
 
 
 func flags() -> int:
-	return (EchoTrack.RUN if running else 0) | (EchoTrack.CROUCH if crouching else 0) \
-		| (EchoTrack.LANTERN if lantern_on else 0) | (EchoTrack.HIDDEN if hidden else 0)
+	return (RUN_FLAG if running else 0) | (CROUCH_FLAG if crouching else 0) \
+		| (FLASH_FLAG if flashlight.lit else 0) | (HIDDEN_FLAG if hidden else 0) \
+		| (CLIMB_FLAG if climbing else 0) | (AIR_FLAG if not is_on_floor() and not climbing else 0) \
+		| (DIG_FLAG if digging else 0) | (MANTLE_FLAG if _mantle_time >= 0.0 else 0) \
+		| (VENT_FLAG if in_vent() else 0) | (HIDDEN_FLAG if vent_hidden() else 0)
 
 
-func set_lantern(on: bool) -> void:
-	lantern_on = on
-	lantern.visible = on and not hidden
-	lantern_fill.visible = on and not hidden
-	_lantern_model.visible = on and not hidden
+## What someone else needs to see of this dreamer.
+func state() -> Dictionary:
+	return {"pos": position, "yaw": yaw, "pitch": pitch, "flags": flags(), "anim": anim(), "battery": battery.charge}
+
+
+func anim() -> StringName:
+	if hidden or vent_hidden():
+		return &"hide"
+	if in_vent():
+		return &"crawl"
+	if climbing:
+		return &"climb"
+	if _mantle_time >= 0.0:
+		return &"mantle"
+	if digging:
+		return &"dig"
+	if not is_on_floor():
+		return &"jump" if velocity.y > 0.0 else &"fall"
+	if Vector2(velocity.x, velocity.z).length() < 0.3:
+		return &"crouch" if crouching else &"idle"
+	return &"run" if running else (&"crouch" if crouching else &"walk")
+
+
+## Turns the torch on or off (the battery may refuse).
+func set_flashlight(on: bool) -> void:
+	flashlight_on = on and battery.can_light()
+	flashlight.set_on(flashlight_on and not hidden)
+	_torch_model.visible = flashlight_on and not hidden
+
+
+func toggle_flashlight() -> void:
+	set_flashlight(not flashlight_on)
+	Sound.play(&"click")
+	_make_noise(&"flash_click")
 
 
 func set_hidden(on: bool) -> void:
@@ -219,7 +382,30 @@ func set_hidden(on: bool) -> void:
 	_collider.disabled = on
 	velocity = Vector3.ZERO
 	running = false
-	set_lantern(lantern_on)
+	climbing = null
+	set_flashlight(flashlight_on)
+
+
+## Back on your feet somewhere, as if you had just woken there.
+func respawn(at: Vector3, new_yaw: float) -> void:
+	falling = false
+	frozen = false
+	climbing = null
+	vent = {}
+	vent_still = 0.0
+	hidden = false
+	_collider.disabled = false
+	_mantle_time = -1.0
+	_wind.volume_db = -80.0
+	stamina = 1.0
+	winded = false
+	place(at, new_yaw)
+
+
+func _make_noise(kind: StringName, loudness := -1.0) -> void:
+	var amount: float = loudness if loudness >= 0.0 else float(LOUDNESS.get(kind, 2.0))
+	noise = maxf(noise, amount * noise_scale)
+	noise_made.emit(kind, position, amount * noise_scale)
 
 
 func look_towards(point: Vector3) -> void:
@@ -234,26 +420,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_turn(event.relative * 0.0022 * sensitivity)
-	elif event.is_action_pressed(&"crouch") and not hidden:
+	elif event.is_action_pressed(&"crouch") and not hidden and not in_vent():
 		crouching = not crouching
-	elif event.is_action_pressed(&"lantern"):
-		set_lantern(not lantern_on)
-		Sound.play(&"click")
+	elif event.is_action_pressed(&"flashlight") and not hidden:
+		toggle_flashlight()
 
 
 func _process(delta: float) -> void:
 	_time += delta
-	# The lantern is dying: a slow sag with a fast buzz, like a failing battery.
-	if lantern_on and not hidden and not Store.settings.reduce_flashing:
-		var sag := 0.5 + 0.5 * sin(_time * 6.1) * sin(_time * 1.7)
-		var wobble := 0.03 * sin(_time * 47.0)
-		var level := 1.0 - clampf(sag * 0.18 + wobble, 0.0, 0.4)
-		lantern.light_energy = _lantern_energy * level
-		lantern_fill.light_energy = _fill_energy * level
+	if battery.tick(delta, flashlight_on and not hidden):
+		set_flashlight(false)
+		Sound.play(&"click", -6.0, 0.7)
 	if not frozen:
 		var stick := Input.get_vector(&"look_left", &"look_right", &"look_up", &"look_down")
 		_turn(stick * stick.length() * 2.8 * sensitivity * delta)
-	_eye = move_toward(_eye, CROUCH_EYE if crouching else STAND_EYE, delta * 3.5)
+	_eye = move_toward(_eye, CRAWL_EYE if in_vent() else (CROUCH_EYE if crouching else STAND_EYE), delta * 3.5)
 	_feel(delta)
 	# Breathing swells with exertion: quiet standing, ragged running, a gasp
 	# when the wind gives out.
@@ -269,15 +450,23 @@ func _physics_process(delta: float) -> void:
 		running = false
 		_refill(delta)
 		return
+	noise = 0.0
+	if falling:
+		_fall(delta)
+		return
 	var wish := Vector3.ZERO
 	var want_run := false
 	var want_jump := false
+	var want_use := false
+	var push := 0.0
 	if driver.is_valid():
 		var order: Dictionary = driver.call(self, delta)
 		wish = order.dir
 		want_run = order.run
-		crouching = order.crouch
+		crouching = order.crouch or in_vent()
+		push = order.get(&"vent", 0.0)
 		want_jump = order.get(&"jump", false)
+		want_use = order.get(&"climb", false)
 	else:
 		var input := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
 		wish = Basis(Vector3.UP, yaw) * Vector3(input.x, 0.0, input.y)
@@ -288,6 +477,23 @@ func _physics_process(delta: float) -> void:
 		var jump_now := Input.is_action_pressed(&"jump")
 		want_jump = jump_now and not _jump_held
 		_jump_held = jump_now
+		push = -input.y
+	if in_vent():
+		_crawl(delta, push, Input.is_action_pressed(&"crouch") and not driver.is_valid())
+		return
+	if _mantle_time >= 0.0:
+		_mantle(delta)
+		return
+	if climbing:
+		_climb(delta, wish, want_jump)
+		return
+	if _try_grab(wish, want_use):
+		return
+	# Pulling yourself up onto something: from a standing jump, or in the air.
+	var after_jump := _physics_frames - _jump_frame < 50
+	if (want_jump or (after_jump and not is_on_floor())) and wish.length() > 0.1 and not winded and stamina >= MANTLE_COST and velocity.y < 2.5:
+		if _try_mantle(wish):
+			return
 	# A jump needs floor under you, room to stand, and wind in the lungs.
 	if want_jump and is_on_floor() and not crouching and stamina >= JUMP_COST:
 		velocity.y = JUMP_SPEED
@@ -295,6 +501,7 @@ func _physics_process(delta: float) -> void:
 		_rest = REFILL_DELAY
 		_jump_frame = _physics_frames
 		Sound.play(&"jump", -10.0, randf_range(0.95, 1.1))
+		_make_noise(&"jump")
 	var moving := wish.length() > 0.1
 	if want_run and moving and crouching:
 		crouching = false
@@ -306,8 +513,14 @@ func _physics_process(delta: float) -> void:
 		winded = stamina <= 0.0
 		if winded and not was_winded:
 			Sound.play(&"gasp", -6.0, randf_range(0.9, 1.05))
+			_make_noise(&"gasp")
 	else:
 		_refill(delta)
+	if winded:
+		_breath_noise -= delta
+		if _breath_noise <= 0.0:
+			_breath_noise = 2.0
+			_make_noise(&"breath")
 
 	var speed := RUN if running else (CROUCH if crouching else WALK)
 	var target := wish.limit_length(1.0) * speed
@@ -323,31 +536,167 @@ func _physics_process(delta: float) -> void:
 	if _just_jumped():
 		pass
 	else:
-		velocity.y = 0.0 if is_on_floor() else velocity.y - 18.0 * delta
+		velocity.y = 0.0 if is_on_floor() else maxf(velocity.y - 18.0 * delta, -45.0)
 	# A fresh landing is a thud; the leap itself is the jump sound.
 	if _was_airborne and is_on_floor():
 		Sound.play(&"land", -8.0, randf_range(0.9, 1.1))
+		_make_noise(&"land", clampf(2.0 + 0.8 * _fall_speed, 3.0, 10.0))
 		# Knees take the fall: the view dips and springs back.
 		_dip_speed -= clampf(_fall_speed * 0.18, 0.3, 1.6)
-		if night and night.spray:
+		if night and night.spray and _fall_speed > 3.0:
 			night.spray.splash(position, clampf(_fall_speed / 5.0, 0.4, 1.4))
+			_make_noise(&"spray")
 	if airborne:
 		_fall_speed = maxf(0.0, -velocity.y)
 	_was_airborne = airborne
 	_shape.height = 1.0 if crouching else 1.7
 	_collider.position.y = _shape.height / 2.0
 	move_and_slide()
+	# Below floor 1 there is nothing to land on.
+	if position.y < -1.0:
+		falling = true
+		running = false
+		set_flashlight(flashlight_on)
 
 	var travelled := Vector2(get_real_velocity().x, get_real_velocity().z).length()
-	noise = 0.0
-	if travelled > 0.4 and not crouching:
-		noise = (RUN_NOISE if running else WALK_NOISE) * noise_scale
 	var before := _stride
 	_stride += travelled * delta / (2.3 if running else 1.5)
-	if floori(before) != floori(_stride):
-		# Wading through balls in the pit; padded vinyl up on a deck.
-		var on_deck := position.y > HouseLayout.BALLS
-		Sound.play(&"deck_step" if on_deck else &"step", (-20.0 if crouching else (-5.0 if running else -12.0)) + (3.0 if on_deck else 0.0), randf_range(0.9, 1.1))
+	if floori(before) != floori(_stride) and is_on_floor():
+		# Wading through balls on a floor; padded vinyl up on top of things.
+		var on_top := position.y - HouseLayout.floor_y(HouseLayout.level_at(position.y)) > HouseLayout.BALLS
+		Sound.play(&"deck_step" if on_top else &"step", (-20.0 if crouching else (-5.0 if running else -12.0)) + (3.0 if on_top else 0.0), randf_range(0.9, 1.1))
+		if not crouching:
+			_make_noise(&"step_run" if running else &"step_walk")
+
+
+## Dropping into the pit: the wind roars, the view tips down, and then it is over.
+func _fall(delta: float) -> void:
+	velocity.x = move_toward(velocity.x, 0.0, delta * 2.0)
+	velocity.z = move_toward(velocity.z, 0.0, delta * 2.0)
+	velocity.y = maxf(velocity.y - 18.0 * delta, -45.0)
+	position += velocity * delta
+	pitch = move_toward(pitch, -1.25, delta * 0.8)
+	_apply_look()
+	_wind.volume_db = lerpf(-30.0, 2.0, clampf(-velocity.y / 30.0, 0.0, 1.0))
+	if not _wind.playing:
+		_wind.play()
+	if position.y < HouseLayout.KILL_DEPTH:
+		frozen = true
+		_wind.volume_db = -80.0
+		died.emit(&"pit")
+
+
+## Grab a ladder or net you are touching and moving into, from the bottom, or
+## from the top looking down.
+func _try_grab(wish: Vector3, want_use: bool) -> bool:
+	if night == null or crouching:
+		return false
+	# Scripted players only climb when they mean to.
+	if driver.is_valid() and not want_use:
+		return false
+	for ladder in night.builder.ladders():
+		var flat := Vector2(position.x - ladder.bottom.x, position.z - ladder.bottom.z)
+		var toward_wall := -ladder.inward
+		var across := absf(flat.dot(Vector2(ladder.inward.z, -ladder.inward.x)))
+		var out := flat.dot(Vector2(ladder.inward.x, ladder.inward.z))
+		var half := 0.95 if ladder.is_net else 0.5
+		if across > half or out < -0.2 or out > 1.1:
+			continue
+		var looking := -Basis(Vector3.UP, yaw).z
+		var into := (wish.dot(toward_wall) > 0.7 and looking.dot(toward_wall) > 0.5) or want_use
+		var at_bottom := absf(position.y - ladder.bottom.y) < 1.0
+		var at_top := absf(position.y - ladder.top.y) < 0.6 and pitch < -0.35
+		if into and (at_bottom or at_top):
+			climbing = ladder
+			velocity = Vector3.ZERO
+			running = false
+			_climb_moved = 0.0
+			position = ladder.hold_point(clampf(position.y - (0.4 if at_top else 0.0), ladder.bottom.y, ladder.top.y - 0.4))
+			return true
+	return false
+
+
+func _climb(delta: float, wish: Vector3, want_jump: bool) -> void:
+	var ladder := climbing
+	if not is_instance_valid(ladder):
+		climbing = null
+		return
+	if want_jump:
+		climbing = null
+		velocity = ladder.inward * 2.0 + Vector3.UP * 1.5
+		_jump_frame = _physics_frames
+		return
+	var forward := -Basis(Vector3.UP, yaw).z
+	var push := wish.dot(Vector3(forward.x, 0.0, forward.z).normalized())
+	var direction := push * (1.0 if pitch > -0.35 else -1.0)
+	var speed := (NET_SPEED if ladder.is_net else LADDER_SPEED) * climb_scale
+	var y := position.y + direction * speed * delta
+	_climb_moved += absf(direction * speed * delta)
+	if _climb_moved >= RUNG:
+		_climb_moved -= RUNG
+		Sound.play(&"rung", -12.0, randf_range(0.85, 1.15))
+		_make_noise(&"net" if ladder.is_net else &"ladder")
+	if y >= ladder.top.y - 0.05:
+		climbing = null
+		place(ladder.exit_top, yaw)
+		return
+	if y <= ladder.bottom.y and direction < 0.0:
+		climbing = null
+		position = ladder.exit_bottom
+		velocity = Vector3.ZERO
+		return
+	position = ladder.hold_point(maxf(y, ladder.bottom.y))
+	velocity = Vector3.ZERO
+
+
+## A ledge between knee and chin height in front, with room to stand on top.
+func _try_mantle(wish: Vector3) -> bool:
+	var space := get_world_3d().direct_space_state
+	var ahead := Vector3(wish.x, 0.0, wish.z).normalized()
+	var chest := PhysicsRayQueryParameters3D.create(position + Vector3.UP * 0.25, position + Vector3.UP * 0.25 + ahead * 0.7, 1)
+	var blocked := space.intersect_ray(chest)
+	var knee := PhysicsRayQueryParameters3D.create(position + Vector3.UP * (MANTLE_LOW + 0.05), position + Vector3.UP * (MANTLE_LOW + 0.05) + ahead * 0.7, 1)
+	if blocked.is_empty() and space.intersect_ray(knee).is_empty():
+		return false
+	var probe := position + ahead * 0.65
+	var down := PhysicsRayQueryParameters3D.create(probe + Vector3.UP * (MANTLE_HIGH + 0.3), probe + Vector3.UP * MANTLE_LOW, 1)
+	var hit := space.intersect_ray(down)
+	if hit.is_empty() or (hit.normal as Vector3).y < 0.7:
+		return false
+	var rise: float = hit.position.y - position.y
+	if rise < MANTLE_LOW or rise > MANTLE_HIGH:
+		return false
+	var top: Vector3 = hit.position + ahead * 0.3
+	var stand := PhysicsRayQueryParameters3D.create(top + Vector3.UP * 0.05, top + Vector3.UP * 1.75, 1)
+	_mantle_crouch = not space.intersect_ray(stand).is_empty()
+	if _mantle_crouch:
+		var low := PhysicsRayQueryParameters3D.create(top + Vector3.UP * 0.05, top + Vector3.UP * 1.05, 1)
+		if not space.intersect_ray(low).is_empty():
+			return false
+	_mantle_from = position
+	_mantle_to = top + Vector3.UP * 0.02
+	_mantle_time = 0.0
+	velocity = Vector3.ZERO
+	stamina = maxf(0.0, stamina - MANTLE_COST)
+	_rest = REFILL_DELAY
+	Sound.play(&"deck_step", -6.0, 0.8)
+	_make_noise(&"mantle")
+	return true
+
+
+func _mantle(delta: float) -> void:
+	_mantle_time += delta / MANTLE_TIME
+	var t := minf(_mantle_time, 1.0)
+	# Up first, then over the edge.
+	var up := smoothstep(0.0, 0.65, t)
+	var over := smoothstep(0.35, 1.0, t)
+	position = Vector3(lerpf(_mantle_from.x, _mantle_to.x, over), lerpf(_mantle_from.y, _mantle_to.y, up), lerpf(_mantle_from.z, _mantle_to.z, over))
+	velocity = Vector3.ZERO
+	if t >= 1.0:
+		_mantle_time = -1.0
+		if _mantle_crouch:
+			crouching = true
+		_was_airborne = false
 
 
 func _refill(delta: float) -> void:
@@ -396,7 +745,7 @@ func _feel(delta: float) -> void:
 	_fov_kick = lerpf(_fov_kick, (7.0 if running and _pace > WALK else 0.0) * amount, 1.0 - exp(-delta * 4.0))
 	camera.fov = Store.settings.fov + _fov_kick
 	_apply_look()
-	# The lantern hand lags behind the head and swings with the stride.
+	# The torch hand lags behind the head and swings with the stride.
 	_sway = _sway.lerp(Vector2(-strafe * 0.04, -_dip * 0.4), 1.0 - exp(-delta * 6.0))
 	_arm.position = Vector3(0.42 + _sway.x + sin(_stride * PI) * 0.012 * moving, -0.34 + _sway.y - absf(sin(_stride * PI)) * 0.018 * moving + idle * 0.6, -0.72)
 	_arm.rotation = Vector3(sin(_stride * TAU) * 0.04 * moving, 0.0, sin(_stride * PI) * 0.06 * moving)

@@ -1,40 +1,30 @@
 class_name Backdrop
 extends Node3D
-## Behind the menus: the pit, and a few past selves standing in it with their backs to the light.
+## Behind the menus: one room of the pit, a ladder going up into the dark.
 
 var _camera := Camera3D.new()
 var _centre: Vector3
-var _echoes: Array[Echo] = []
 var _time := 0.0
 
 
 func _ready() -> void:
 	var layout := HouseLayout.generate(4)
-	var room := Vector2i(1, 1)
+	var room := Vector3i(1, 1, 0)
 	layout.themes[room] = &"rainbow"
 	layout.furniture[room] = []
+	layout.gaps.erase(room)
 	var builder := HouseBuilder.new()
 	builder.detailed = Store.settings.detailed
-	builder.build(layout, 4)
+	builder.build(layout, HouseLayout.CORE)
 	add_child(builder)
 	_centre = HouseLayout.room_centre(room)
-	builder.show_around(_centre)
+	builder.build_now(room)
+	for step: Vector3i in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1)]:
+		builder.build_now(room + step)
 	var pit := BallPit.new()
 	pit.build(layout, Store.settings.detailed)
 	add_child(pit)
-	var wading: Array[Vector3] = []
-	for i in 3:
-		var echo := Echo.new()
-		echo.track = EchoTrack.new()
-		echo.track.night = i + 1
-		echo.yaw = [0.55, 0.0, -0.6][i]
-		echo.position = _centre + [Vector3(-2.2, 0, -0.9), Vector3(0.9, 0, -3.1), Vector3(2.5, 0, -0.5)][i]
-		add_child(echo)
-		echo.set_physics_process(false)
-		echo.show_idle()
-		_echoes.append(echo)
-		wading.append(echo.position)
-	pit.follow(_centre + Vector3(0, 0, 3.2), wading, 0.0)
+	pit.follow(_centre + Vector3(0, 0, 3.2), [], 0.0, 0)
 	var environment := Environment.new()
 	DreamLight.adjust(environment, Store.settings, false)
 	var world := WorldEnvironment.new()
@@ -53,6 +43,3 @@ func _process(delta: float) -> void:
 	_time += delta
 	_camera.position = _centre + Vector3(sin(_time * 0.13) * 0.7, 1.5, 3.2)
 	_camera.look_at(_centre + Vector3(sin(_time * 0.13) * 0.25, 1.45, -2.0))
-	for i in _echoes.size():
-		# Now and then one of them seems to notice the menu.
-		_echoes[i].idle(delta, maxf(0.0, sin(_time * 0.35 + i * 2.1) - 0.45) * 1.5)

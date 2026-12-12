@@ -4,7 +4,6 @@ extends CanvasLayer
 
 var night: Night
 var prompt := ""
-var shadowing: Echo
 var map := DreamMap.new()
 
 var _view := ColorRect.new()
@@ -24,6 +23,12 @@ var _glow := 0.0
 var _danger := 0.0
 var _last_look := Vector2.INF
 var _blur := Vector2.ZERO
+var _black := ColorRect.new()
+var _death_text := UiKit.label("", 40, UiKit.PAPER)
+## Seconds the battery stays on screen after the flashlight is touched.
+var _battery_shown := 0.0
+var _was_lit := false
+var _dead := false
 
 
 func _ready() -> void:
@@ -47,6 +52,11 @@ func _ready() -> void:
 	_place(root, _title, 0.26, 0.36)
 	_place(root, _subtitle, 0.37, 0.48)
 	_place(root, _warning, 0.15, 0.2)
+	_black.color = Color(0.0, 0.0, 0.0, 0.0)
+	root.add_child(_black)
+	_fill(_black)
+	_place(root, _death_text, 0.44, 0.56)
+	_death_text.modulate.a = 0.0
 	root.add_child(map)
 	_fill(map)
 	map.night = night
@@ -78,15 +88,30 @@ func is_hinting() -> bool:
 ## The night is over: nothing more to say.
 func go_quiet() -> void:
 	prompt = ""
-	shadowing = null
 	_hint_time = 0.0
 	_warning_time = 0.0
 	map.visible = false
 
 
-func flash_warning(by_night: int) -> void:
-	_warning.text = "%s's you is awake" % Echo.day_name(by_night)
+func flash_warning(text: String) -> void:
+	_warning.text = text
 	_warning_time = 2.5
+
+
+## After a fall: hold black with a word, until `wake`.
+func fade_death(text: String) -> void:
+	_dead = true
+	_death_text.text = text
+	var tween := create_tween()
+	tween.tween_property(_black, "color:a", 1.0, 0.15)
+	tween.tween_property(_death_text, "modulate:a", 1.0, 0.3)
+
+
+func wake() -> void:
+	_dead = false
+	var tween := create_tween()
+	tween.tween_property(_death_text, "modulate:a", 0.0, 0.3)
+	tween.tween_property(_black, "color:a", 0.0, 0.8)
 
 
 func pulse_keys() -> void:
@@ -109,7 +134,16 @@ func _process(delta: float) -> void:
 	var suspicion := night.highest_suspicion()
 	_eye = lerpf(_eye, suspicion, 1.0 - exp(-delta * 10.0))
 	_hiding = move_toward(_hiding, float(night.inside != null), delta * 4.0)
-	_glow = move_toward(_glow, float(shadowing != null), delta * 2.0)
+	_glow = 0.0
+	# Falling into the pit: the dark closes in long before the bottom.
+	if not _dead:
+		var depth := night.player.position.y
+		_black.color.a = clampf(inverse_lerp(-1.0, HouseLayout.FADE_FROM - 6.0, depth), 0.0, 1.0) if night.player.falling else 0.0
+	var lit := night.player.flashlight_on
+	if lit != _was_lit:
+		_battery_shown = 3.0
+		_was_lit = lit
+	_battery_shown = maxf(0.0, _battery_shown - delta)
 	_danger = move_toward(_danger, maxf(1.0 if night.chasers() > 0 else suspicion * 0.45, night.nearest_pressure() * 0.8), delta * 1.5)
 	Sound.danger = _danger
 	var material: ShaderMaterial = _view.material
@@ -124,7 +158,8 @@ func _process(delta: float) -> void:
 func _draw_art() -> void:
 	var size := _art.size
 	# Day and keys.
-	_text(Vector2(36, 52), Echo.day_name(night.run.night), 26, UiKit.PAPER)
+	_text(Vector2(36, 52), Days.day_name(night.run.night), 26, UiKit.PAPER)
+	_text(Vector2(size.x - 120, 52), "Fl.%d" % (HouseLayout.level_at(night.player.position.y) + 1), 26, UiKit.PAPER)
 	for i in night.keys.size():
 		var found := i < night.keys.size() - night.keys_left()
 		draw_key(_art, Vector2(50 + i * 34, 88), 1.0 + _key_pulse * 0.35 * float(found), UiKit.GOLD if found else Color(UiKit.MUTED, 0.75), found)
@@ -135,11 +170,11 @@ func _draw_art() -> void:
 		_art.draw_circle(at, 9.0, UiKit.PAPER)
 		_art.draw_circle(at + Vector2(5, -3), 8.0, UiKit.INK)
 	_text(Vector2(36, size.y - 38), "Insight", 17, UiKit.MUTED)
-	var pending := floori(night.shadow_insight)
-	_text(Vector2(116, size.y - 37), str(night.run.insight) + ("  +%d if you escape" % pending if pending > 0 else ""), 20, UiKit.GOLD)
-	# The eye.
-	if not night.echoes.is_empty():
+	_text(Vector2(116, size.y - 37), str(night.run.insight), 20, UiKit.GOLD)
+	# The eye, once something is watching.
+	if night.highest_suspicion() > 0.01 or night.chasers() > 0:
 		_draw_eye(Vector2(size.x / 2, 56))
+	_draw_battery(Vector2(36, size.y - 120))
 	# Stamina.
 	var stamina := night.player.stamina
 	if stamina < 0.995:
@@ -154,8 +189,6 @@ func _draw_art() -> void:
 	if night.target is LostKey and night.target.progress > 0.0:
 		_art.draw_arc(centre, 30, 0, TAU, 48, Color(UiKit.INK, 0.9), 12, true)
 		_art.draw_arc(centre, 30, -PI / 2, -PI / 2 + TAU * minf(1.0, night.target.progress), 48, Color.WHITE, 6, true)
-	if shadowing:
-		_centred(centre + Vector2(0, 92), "Shadowing %s's you" % Echo.day_name(shadowing.track.night), 20, Color(0.72, 0.86, 1.0))
 	if night.shows_key_direction():
 		var to := night.nearest_key().position - night.player.position
 		var turn := night.player.yaw + atan2(to.x, -to.z)
@@ -177,6 +210,25 @@ static func draw_key(on: CanvasItem, at: Vector2, scale: float, color: Color, fo
 	on.draw_line(top + Vector2(0, 7) * scale, top + Vector2(0, 24) * scale, color, width, true)
 	for y: float in [18.0, 23.0]:
 		on.draw_line(top + Vector2(0, y) * scale, top + Vector2(6, y) * scale, color, width, true)
+
+
+## The flashlight's battery: shown while it is lit or charging, and just after it is touched.
+func _draw_battery(at: Vector2) -> void:
+	var battery := night.player.battery
+	if not night.player.flashlight_on and _battery_shown <= 0.0 and battery.charge >= 0.999:
+		return
+	var color := UiKit.PAPER
+	if battery.locked_out:
+		var blink: bool = Store.settings.reduce_flashing or fmod(night.time, 0.8) < 0.5
+		color = UiKit.DANGER if blink else Color(UiKit.DANGER, 0.3)
+	elif battery.is_low():
+		color = Color(0.95, 0.66, 0.2)
+	var body := Rect2(at, Vector2(64, 24))
+	_art.draw_rect(body.grow(2), Color(UiKit.INK, 0.8))
+	_art.draw_rect(body, color, false, 2.0)
+	_art.draw_rect(Rect2(at + Vector2(64, 7), Vector2(5, 10)), color)
+	_art.draw_rect(Rect2(at + Vector2(3, 3), Vector2(58 * battery.charge, 18)), color)
+	_text(at + Vector2(78, 19), "torch", 16, UiKit.MUTED)
 
 
 func _draw_eye(at: Vector2) -> void:
