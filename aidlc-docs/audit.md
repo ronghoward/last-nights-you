@@ -572,3 +572,11 @@
 **Context**: Release v2.1.0 (CR6 units 1-2 plus vents). Units 3 (lobby) and 4 (co-op) not yet built.
 
 ---
+
+## Release published
+**Timestamp**: 2026-12-13T01:55:00Z
+**User Input**: (none; result of "Push a new release to github")
+**AI Response**: "Published https://github.com/ronghoward/last-nights-you/releases/tag/v2.1.0 (Latest) with LastNightsYou.zip (macOS) and LastNightsYou.exe (Windows). main fast-forwarded to 949c4da and pushed with cr6-floors-coop and tag v2.1.0. The exported Mac app boots with no script errors. Full-week autopilot with the monster was at night 3, all escaped, when published."
+**Context**: Release done; units 3 (lobby) and 4 (co-op) remain.
+
+---
