@@ -55,15 +55,17 @@
 |---|---|---|
 | 2 | Endless ball pit, pale monster, keys, easier, realistic rendering (`inception/requirements/change-request-2.md`) | COMPLETE |
 | 5 | Realism pass: GI, volumetrics, monster IK and skin relief, physics balls, clutter, camera feel, 32 kHz audio and occlusion (`inception/requirements/change-request-5.md`) | COMPLETE (pending playtest) |
-| 6 | Floors, bigger map, sketch monster, pitfall death/respawn, flashlight, confetti lobby, online co-op, self-aware monster, jumpscare (`inception/requirements/change-request-6.md`) | IN PROGRESS - units 1 (world) and 2 (monster) built, committed, released v2.1.0; unit 3 (game) code generation COMPLETE (steps 1-16, committed on `cr6-floors-coop`); unit 4 (co-op) code generation COMPLETE (steps 1-18, committed on `cr6-floors-coop`); Build and Test next |
+| 6 | Floors, bigger map, sketch monster, pitfall death/respawn, flashlight, confetti lobby, online co-op, self-aware monster, jumpscare (`inception/requirements/change-request-6.md`) | COMPLETE - units 1-4 built and committed; Build and Test done; releasing v2.2.0 (merge to main + tag + GitHub release with macOS zip and Windows exe) |
 | 3 | Remove shotgun, deeper procedural audio, heights (raised deck rooms + climb), player animations, multiplayer-ready architecture | IN PROGRESS (audio + heights done; animations and multiplayer architecture next) |
 
 ## Current Status
-- **Next Step**: CR6 Build and Test stage (per the CR6 stage plan), then a release (macOS zip + Windows exe, per the memory rule - ship only complete/playable builds). All four CR6 units (world, monster, game, co-op) are built and committed on `cr6-floors-coop`. All under auto-approve mode.
+- **Next Step**: release v2.2.0 - merge `cr6-floors-coop` to `main`, tag, and publish the GitHub release with the macOS zip and Windows exe (per the memory rule, after unit 4). All under auto-approve mode.
+- **CR6 Build and Test - DONE**: build verified (macOS universal zip 61 MB + Windows x86_64 exe 109 MB, bundle version 2.2.0, signature valid); GUT 129/129 (1158 asserts); coop_smoke both processes exit 0; autopilot solo WON (7 nights, caught 1, falls 0). Instruction files updated in `construction/build-and-test/`. Version bumped to 2.2.0 in `project.godot` and the export preset version fields set to track the release.
 - **CR6 unit 4 (co-op) Code Generation - DONE**: steps 1-18 complete, committed on `cr6-floors-coop`. Verified: GUT 129/129 (1158 asserts), boot check clean, autopilot solo WON (7 nights, caught 1, falls 0, exit 0), coop_smoke PASS (both processes exit 0, full story). Two fixes found during verification (BYE-ordering, partner-body contamination) are committed and recorded in the plan's Deviations.
 
-### Where we are (2026-12-13, unit 4 complete and committed)
-- **Branch**: `cr6-floors-coop`. CR6 unit 4 (co-op) is done: steps 1-18 complete, committed. All four CR6 units are built.
+### Where we are (2026-12-13, CR6 complete - Build and Test done, releasing v2.2.0)
+- **Branch**: `cr6-floors-coop`. All four CR6 units are built and committed; Build and Test is done; v2.2.0 is being released (merge to main + tag + GitHub release).
+- **CR6 Build and Test - DONE**: build verified (macOS universal zip 61 MB, Windows x86_64 exe 109 MB, bundle version 2.2.0, signature valid); GUT 129/129; coop_smoke both exit 0; autopilot solo WON. Version bumped to 2.2.0 (`project.godot`) and the export preset version fields set to track the release (they were hardcoded to 0.1). Instruction files updated in `construction/build-and-test/`.
 - **CR6 unit 4 (co-op) - COMPLETE**: two players share one night over localhost/LAN. The host owns the world; the guest sends input only.
   - Net core: `protocol.gd` (byte packets, encode/decode hygiene, `allowed_from` N3), `interpolator.gd` (~0.12 s buffer, `clear()`), `move_check.gd` (speed/height/wall sanity, N5 snap-back), `session.gd` (ENet `SceneMultiplayer` + raw byte packets, HELLO/WELCOME/REFUSE handshake, one-peer limit, PING/PONG, timeouts, UPnP thread), `world_sync.gd` (shared world state, host broadcast / guest apply, A4/A5).
   - Partner body: `person_body.gd` (procedural humanoid, walk/run/crouch/jump/climb/dig/hide stances, R27/S46), `partner.gd` (PlayerBody driven by PLAYER_STATE through the Interpolator, name tag, flashlight, footsteps/breathing, clock-reversal guard, S4/S5).
@@ -75,7 +77,7 @@
 - **Never commit**: `claude-qwen4.sh` (modified), `kill-ollama.sh` and `claude-qwen4-omlx.sh` (untracked).
 - **Stray file to flag**: `tests/shell/test_input_flow.gd.bak` is a tracked leftover backup; left out of the commit.
 - **Plans**: `construction/plans/coop-code-generation-plan.md` (unit 4, steps 1-18 checked). Design: `construction/coop/`.
-- **Release rule**: a new release comes after unit 4, per the memory rule; v2.1.0 is current. Release after unit 4 (co-op) completes, with macOS zip + Windows exe.
+- **Release rule**: a new release comes after unit 4, per the memory rule. v2.2.0 is being released now (merge `cr6-floors-coop` to `main`, tag, GitHub release with macOS zip + Windows exe). v2.1.0 was the previous release (units 1-2).
 
 ### Handy tools
 - Monster viewer: `godot --path . res://tools/closeup.tscn` (drag to orbit, 1-5 stances, 6 climb 7 drop 8 duck 9 check, M mouth, F flashlight, L light, W walk, H head). Stills: `-- out=/path.jpg view=front|side|face|back`, `vent=out|in`, `night=monster|scare`.
@@ -94,7 +96,7 @@
 - [x] NFR Design (AI-approved under user authorisation)
 - [ ] Infrastructure Design - SKIP (no servers)
 - [x] Code Generation - EXECUTE per unit (branch cr6-floors-coop): world and monster done, committed, released v2.1.0; monster follow-up batch committed; game (unit 3) done and committed; co-op (unit 4) done and committed (steps 1-18)
-- [ ] Build and Test - EXECUTE
+- [x] Build and Test - EXECUTE (build verified macOS + Windows 2.2.0; GUT 129/129; coop_smoke both exit 0; autopilot solo WON)
 - **CR6 approval mode**: was stop-at-each-stage; switched to auto-approve (2026-12-13, user instruction "Auto approve everything and use recommendations") - applies to unit 3 resume, unit 4, Build and Test, and release
 
 ## Workflow Preferences

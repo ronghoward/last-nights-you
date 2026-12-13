@@ -868,3 +868,11 @@
 **Context**: CONSTRUCTION / Code Generation, unit 4 (co-op), step 18 complete. All four CR6 units built and committed. Next: CR6 Build and Test stage, then release.
 
 ---
+
+## CR6 Build and Test stage
+**Timestamp**: 2026-12-13T17:40:00Z
+**User Input**: (none; post-compaction resume under the standing auto-approve mode - "Pick up where you left off. Auto approve everything and use recommendations")
+**AI Response**: Executed the CR6 Build and Test stage. Build verified: `godot --headless --import` clean, then `--export-release "macOS" build/macos/LastNightsYou.zip` (61 MB, universal, code-signed) and `--export-release "Windows" build/windows/LastNightsYou.exe` (109 MB, x86_64), both exit 0. Found the export preset's bundle version fields were hardcoded to 0.1 (macOS `application/short_version`/`version`, Windows `file_version`/`product_version`) and never tracked the release, so set them to 2.2.0 and re-exported; verified the macOS bundle now reports CFBundleShortVersionString/CFBundleVersion = 2.2.0 and the signature is VALID (adhoc, com.lastnightsyou.game). Bumped `project.godot` config/version 2.1.0 -> 2.2.0. Updated the build-and-test instruction files for CR6 (unit-test: 129 tests / 1158 asserts + the exit-code caveat; integration: co-op net tests + the two-process coop_smoke; e2e: autopilot G1 + coop_smoke G2 + manual checks; build: co-op network permission note; summary: CR6 results). Final GUT confirmation run: 129/129, 1158 asserts. Updated aidlc-state.md (Build and Test done, releasing v2.2.0). Committed the stage on cr6-floors-coop.
+**Context**: CONSTRUCTION / Build and Test, CR6. Next: merge cr6-floors-coop to main, tag v2.2.0, publish the GitHub release with the macOS zip and Windows exe.
+
+---
