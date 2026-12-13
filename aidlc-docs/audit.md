@@ -644,3 +644,115 @@
 **Context**: Construction, unit 2 monster follow-ups, step 10.
 
 ---
+
+## CR6 unit 3 - direction
+**Timestamp**: 2026-12-13T10:15:00Z
+**User Input**: "Yes, proceed until everything is done"
+**AI Response**: "Interpreted as: run CR6 to the end without pausing for per-stage approval - unit 3 (game) Functional Design, code generation, Build and Test, then unit 4 (co-op) the same way, then release the complete game (Mac zip + Windows exe) per the release rule. Showing the key designs as I go, in case a change of course is wanted."
+**Context**: CR6 unit 3 (game) start. User authorised running the workflow to completion without per-stage pauses.
+
+---
+
+## Tooling fix (outside workflow): Ollama stops responding when screen locks
+**Timestamp**: 2026-12-13T09:30:00Z
+**User Input**: "When the screen locks qwen server ollama stops responding. Can we fix that?"
+**AI Response**: "Found the cause: on battery pmset has sleep=1 (min), so the Mac idle-sleeps after the screen locks and freezes ollama serve. Added `caffeinate -i -s -w $$ &` to claude-qwen4.sh so the system stays awake for the whole session (display can still sleep and lock; closing the lid still sleeps the Mac)."
+**Context**: Dev tooling change only (claude-qwen4.sh); no game code touched, no AI-DLC stage run.
+
+---
+
+## Tooling: test local Qwen launch script
+**Timestamp**: 2026-12-13T09:50:00Z
+**User Input**: "can you test the qwen script to verity it works" / "yes, kill them and run the test"
+**AI Response**: Cleared a stopped (Ctrl-Z) earlier Qwen session. Fixed kill-ollama.sh: its process matching never matched (leading space after awk blanked $1); --all now also stops claude-qwen4.sh wrappers; resumes stopped processes after TERM. Tested claude-qwen4.sh end to end: start server, answer, unload, stop server, no leftovers. Found CLAUDE_CODE_DISABLE_ATTACHMENTS does not stop Read from sending images (500s, ~3.5 min of retries); replaced it with a --settings deny rule on Read of image/PDF files, retested OK.
+**Context**: Developer tooling outside the AI-DLC stages; no stage change.
+
+---
+
+## CR6 unit 3 - Functional Design started
+**Timestamp**: 2026-12-13T09:45:00Z
+**User Input**: "Yes" (to: start CR6 unit 3 with its Functional Design, stopping for approval)
+**AI Response**: "Loaded functional-design rules, CR6 requirements (R22-R29, interpretations 3-5, constraints), stories S25/S35/S36/S39/S40/S41, unit-of-work and story map, application design components, and the current code for Main, Night, RunState, SaveCodec, Screens, Store and MetaWatcher. Writing game-functional-design-plan.md."
+**Context**: Construction, CR6 unit 3 (game). CR6 approval mode: stop for explicit approval at each stage.
+
+---
+
+## CR6 unit 3 - Functional Design plan written
+**Timestamp**: 2026-12-13T09:50:00Z
+**User Input**: (none; plan writing step of the approved stage)
+**AI Response**: "Wrote construction/plans/game-functional-design-plan.md with 5 questions (Insight value for unseen closeness, pad countdown and start, pre-unit-4 Co-op pad, morning screen on continue, old-save handling) and a design checklist. Saved the plan; now presenting for answers."
+**Context**: Construction, CR6 unit 3 Functional Design, plan written per the stage rules (questions in the file, [Answer]: tags).
+
+---
+
+## CR6 unit 3 - Functional Design answers collected
+**Timestamp**: 2026-12-13T09:55:00Z
+**User Input**: "use your recommendations"
+**AI Response**: "All five answers recorded as A in game-functional-design-plan.md (Insight 1 per 30 s close and unseen, cap 150 s; 3 s pad countdown, saved week continues; Co-op pad shows 'not open yet' until unit 4; continue goes straight to the night; old saves get one clear message then a fresh week). No ambiguities. Starting the design artifacts."
+**Context**: Construction, CR6 unit 3 Functional Design, step 5 done; all answers clear, proceeding to step 6 (artifacts).
+
+---
+
+## CR6 unit 3 - Functional Design artifacts done
+**Timestamp**: 2026-12-13T10:05:00Z
+**User Input**: "use your recommendations"
+**AI Response**: "Generated construction/game/{domain-entities,business-rules,business-logic-model,frontend-components,story-traceability}.md. Insight: 4 escape + 1/key + 1 per 30 s unseen within 8 m, cap 150 s; SaveCodec v5 with old_version/damaged classification; pure CoopRules and NightStats; lobby scene with confetti, stands, pads, message board; title screen removed; boot goes to the lobby. Updated aidlc-state.md and the plan checkboxes. Presenting for approval."
+**Context**: Construction, CR6 unit 3 Functional Design complete, awaiting user approval per the stage rules.
+
+---
+
+## CR6 unit 3 - Functional Design approved
+**Timestamp**: 2026-12-13T10:15:00Z
+**User Input**: "approve"
+**AI Response**: "Functional Design approved. Marked the stage complete in aidlc-state.md and starting Code Generation Part 1 (plan)."
+**Context**: Construction, CR6 unit 3 Functional Design approved; Code Generation begins.
+
+---
+
+## CR6 unit 3 - Code Generation plan written (approval prompt)
+**Timestamp**: 2026-12-13T10:25:00Z
+**User Input**: (none; plan writing step of Code Generation Part 1)
+**AI Response**: "Wrote construction/plans/game-code-generation-plan.md: 16 steps - rules layer (NightStats, CoopRules, RunState.complete_night(stats), SaveCodec v5 with old_version/damaged, Store classification), night wiring (Mode enum, NightStats pipeline, unseen_near), Main boot into the lobby, Screens (title removed, co-op port), lobby scene (room, confetti, stands, pads, message board), tests (night rules, lobby, autopilot update), verify and commit. Asking for approval of the plan."
+**Context**: Construction, CR6 unit 3 Code Generation Part 1 complete; plan awaits approval before generation.
+
+---
+
+## CR6 unit 3 - Code Generation plan approved
+**Timestamp**: 2026-12-13T10:35:00Z
+**User Input**: "Approve"
+**AI Response**: "Plan approved. Starting Part 2, step 1: src/night/night_stats.gd."
+**Context**: Construction, CR6 unit 3 Code Generation, step 1 of 16.
+
+---
+
+## CR6 unit 3 - Code Generation paused mid-step (state written for resume)
+**Timestamp**: 2026-12-13T10:28:10Z
+**User Input**: "Can you write out state so I can resume where we left off?" / "I want to pause and restart"
+**AI Response**: "Paused unit 3 code generation at step 12 (tests). Steps 1-11 done: NightStats, CoopRules, RunState.complete_night(NightStats), SaveCodec v5 (old_version/damaged), Store.load_run classification, Night Mode enum + NightStats pipeline + TallOne.sees_player, Main boot-into-lobby, Screens title removed + co-op port, lobby.gd + pad.gd, lobby messages. Tests written for night rules (11/11 pass), lobby (6/9 pass at pause), input flow and store updated; a few test failures were mid-fix. Boot check clean. State written to aidlc-state.md for resume."
+**Context**: Construction, CR6 unit 3 Code Generation, paused at step 12 of 16. Not committed. Resume from step 12.
+
+---
+
+## CR6 unit 3 - Resume, approval mode switched to auto-approve
+**Timestamp**: 2026-12-13T10:48:50Z
+**User Input**: "Pick up where you left off. Auto approve everything and use recommendations"
+**AI Response**: "Resuming CR6 unit 3 code generation at step 12 (tests). Approval mode for this change switched from stop-at-each-stage to auto-approve per the user's instruction; the AI answers its own questions with recommended options. Continuing to unit 4, Build and Test, and release under the same mode."
+**Context**: Construction, CR6 unit 3 Code Generation, resume from pause at step 12 of 16. aidlc-state.md approval-mode note updated to match.
+
+---
+
+## CR6 unit 3 - Code Generation step 15 verified (suite, boot, autopilot)
+**Timestamp**: 2026-12-13T12:27:59Z
+**User Input**: (none; continuation of the auto-approved resume)
+**AI Response**: "Finished unit 3 tests (step 12-14) and verified (step 15). Fixed the failures: stand trigger areas needed collision_mask=2 (the player is on collision layer 2) and to inherit the podium position instead of doubling it, with only a Player body counting; _build_lobby now classifies the save and gathers messages before add_child so _ready sees old_version/messages; the lobby room needed real colliders. Strengthened the old-version test to assert the warning label node. Removed debug prints (AP TRACE in autopilot, JUMP in input flow) and the probe file. GUT suite 75/75 (stable), boot check clean, autopilot seed=35 full week WON (exit 0, 7 nights escaped, caught 1, frame median 7.32 ms, worst night load 410 ms)."
+**Context**: Construction, CR6 unit 3 Code Generation, step 15 complete.
+
+---
+
+## CR6 unit 3 - Code Generation step 16 (docs + commit)
+**Timestamp**: 2026-12-13T12:27:59Z
+**User Input**: (none; continuation of the auto-approved resume)
+**AI Response**: "Wrote construction/game/code/code-summary.md and recorded 7 deviations in the plan. Marked plan steps 15-16 [x]. Updated aidlc-state.md: unit 3 complete and committed, next step is unit 4 (co-op). Committing unit 3 on branch cr6-floors-coop, excluding claude-qwen4.sh, kill-ollama.sh and claude-qwen4-omlx.sh."
+**Context**: Construction, CR6 unit 3 Code Generation, step 16 complete; commit made on cr6-floors-coop.
+
+---

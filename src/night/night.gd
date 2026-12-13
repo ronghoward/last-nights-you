@@ -3,9 +3,9 @@ extends Node3D
 ## One night, from waking in the house to leaving it. Three floors over a pit
 ## that does not end; keys to dig out; a door on the top floor.
 
-signal escaped(time: float, keys_found: int, deaths: int)
+signal escaped(stats: NightStats)
 ## The Tall One caught you: who, and when.
-signal caught(cause: String, time: float)
+signal caught(cause: String, stats: NightStats)
 
 const REACH := 2.6
 const AIM := 0.82
@@ -13,6 +13,8 @@ const DIG_NOISE := 2.0
 const HELP_AFTER := 40.0
 ## Black pause after a fall, before waking again.
 const FALL_PAUSE := 1.5
+## Within this range of the Tall One, unseen, the night earns Insight (I2).
+const NEAR_RANGE := 8.0
 
 const OPENINGS: Array[String] = [
 	"Three floors tonight. The door is at the top.\nMind the gaps.",
@@ -52,6 +54,10 @@ var tall := TallOne.new()
 var lines: LineBook
 ## Set by Main: notices about the game itself, kept for the whole session.
 var meta: MetaWatcher
+## This night's numbers (rule M1); unit 4 fills more in HOST and GUEST.
+var stats := NightStats.new()
+enum Mode { SOLO, HOST, GUEST }
+var mode: Mode = Mode.SOLO
 ## Seconds since waking, for the catch grace after a respawn (C2).
 var _awake_for := 0.0
 var _was_state := MonsterBrain.State.ROAM
@@ -69,8 +75,9 @@ var _route_in := 0.0
 var _respawning := false
 
 
-func setup(new_run: RunState) -> void:
+func setup(new_run: RunState, new_mode: Mode = Mode.SOLO) -> void:
 	run = new_run
+	mode = new_mode
 	layout = HouseLayout.generate(run.seed_value, run.night)
 	plan = NightPlan.create(layout, run.seed_value, run.night)
 	nav = NavGraph.build(layout, plan.size)
@@ -184,6 +191,7 @@ func _physics_process(delta: float) -> void:
 	if over:
 		return
 	time += delta
+	stats.time = time
 	if not player.falling and not _respawning:
 		visited[HouseLayout.room_at(player.position)] = true
 	builder.show_around([player.position])
@@ -199,16 +207,20 @@ func _physics_process(delta: float) -> void:
 		route.append(player.position)
 	player.digging = false
 	_awake_for += delta
+	_update_unseen_near(delta)
 	_update_monster()
 	_update_interaction(delta)
 	_update_ambience(delta)
 	_update_hints()
 	if door.open and player.position.distance_to(layout.exit_point()) < 1.1:
 		_finish()
+		stats.escaped = true
+		stats.keys = keys_found()
+		stats.deaths = deaths
 		tall.log.note(0, time, &"escaped", player.position)
 		run.memory.learn(tall.log, true)
 		Sound.play(&"escape")
-		escaped.emit(time, keys_found(), deaths)
+		escaped.emit(stats)
 
 
 func _process(_delta: float) -> void:
@@ -346,6 +358,7 @@ func _find_target() -> Node3D:
 
 func _on_found() -> void:
 	_last_find = time
+	stats.keys = keys_found()
 	tall.log.note(0, time, &"key", player.position)
 	hud.pulse_keys()
 	door.show_keys(keys_found(), keys.size())
@@ -395,6 +408,7 @@ func _on_died(_cause: StringName) -> void:
 		return
 	_respawning = true
 	deaths += 1
+	stats.deaths = deaths
 	tall.log.note(0, time, &"fell", player.position)
 	Sound.play(&"death", -4.0, 0.8)
 	hud.fade_death("You fell")
@@ -407,6 +421,14 @@ func _on_died(_cause: StringName) -> void:
 	_respawning = false
 	hud.wake()
 	_say(&"fall", {"count": deaths})
+
+
+## Time spent within 8 m of the Tall One while it does not see you (rule I2).
+func _update_unseen_near(delta: float) -> void:
+	if not tall.present or over:
+		return
+	if player.position.distance_to(tall.position) <= NEAR_RANGE and not tall.sees_player:
+		stats.unseen_near += delta
 
 
 ## Tells the Tall One where everyone is, notes what they do, and lets it speak.
@@ -478,12 +500,15 @@ func _on_caught_player(_id: int) -> void:
 	hud.visible = false
 	tall.visible = false
 	run.memory.learn(tall.log, false)
+	stats.catches += 1
+	stats.keys = keys_found()
+	stats.deaths = deaths
 	var scare := Jumpscare.new()
 	add_child(scare)
 	scare.play(player.camera, run.gentle, Store.settings.reduce_flashing)
 	await scare.finished
 	_finish()
-	caught.emit("The Tall One", time)
+	caught.emit("The Tall One", stats)
 
 
 func _finish() -> void:

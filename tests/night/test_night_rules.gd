@@ -55,10 +55,10 @@ func test_run_invariants() -> void:
 func test_save_round_trip() -> void:
 	Prop.check(self, "save", Gen.run, func(run: RunState) -> String:
 		var data := SaveCodec.encode_run(run)
-		var back := SaveCodec.decode_run(bytes_to_var(var_to_bytes(data)))
-		if back == null:
+		var back: Dictionary = SaveCodec.decode_run(bytes_to_var(var_to_bytes(data)))
+		if not back.has("run"):
 			return "refused its own save"
-		return "" if SaveCodec.encode_run(back) == data else "changed", 40)
+		return "" if SaveCodec.encode_run(back.run) == data else "changed", 40)
 
 
 func test_damaged_saves_are_refused() -> void:
@@ -74,15 +74,42 @@ func test_damaged_saves_are_refused() -> void:
 			inner[key] = Vector3.INF
 		return data
 	Prop.check(self, "damage", gen, func(data: Dictionary) -> String:
-		return "" if SaveCodec.decode_run(data) == null else "accepted", 80)
+		return "" if SaveCodec.decode_run(data).has("error") else "accepted", 80)
 	for junk: Variant in [null, 3, "text", [], {}, {"version": 99}]:
-		assert_null(SaveCodec.decode_run(junk))
+		assert_eq(SaveCodec.decode_run(junk).get("error", &""), &"damaged")
+
+
+func test_old_version_saves_are_told_apart() -> void:
+	var data := SaveCodec.encode_run(RunState.begin(5, false))
+	data.version = SaveCodec.VERSION - 1
+	assert_eq(SaveCodec.decode_run(data).get("error", &""), &"old_version")
+	data.version = 1
+	assert_eq(SaveCodec.decode_run(data).get("error", &""), &"old_version")
+	assert_eq(SaveCodec.decode_run(data).has("run"), false)
 
 
 func test_escaping_banks_insight_per_key() -> void:
 	var run := RunState.begin(5, false)
-	assert_eq(run.complete_night(100.0, 3, 1), RunState.ESCAPE_INSIGHT + 3 * RunState.KEY_INSIGHT)
+	var stats := NightStats.new()
+	stats.escaped = true
+	stats.keys = 3
+	stats.deaths = 1
+	stats.time = 100.0
+	assert_eq(run.complete_night(stats), NightStats.ESCAPE_INSIGHT + 3 * NightStats.KEY_INSIGHT)
 	assert_eq([run.night, run.insight, run.stats.deaths], [2, 7, 1])
+
+
+func test_insight_sources_and_cap() -> void:
+	var stats := NightStats.new()
+	assert_eq(stats.insight(), 0, "nothing yet")
+	stats.keys = 2
+	assert_eq(stats.insight(), 2, "keys only")
+	stats.unseen_near = 45.0
+	assert_eq(stats.insight(), 2 + 1, "one point per 30 s")
+	stats.unseen_near = 10000.0
+	assert_eq(stats.insight(), 2 + int(NightStats.NEAR_CAP / NightStats.NEAR_STEP), "capped")
+	stats.escaped = true
+	assert_eq(stats.insight(), 2 + int(NightStats.NEAR_CAP / NightStats.NEAR_STEP) + NightStats.ESCAPE_INSIGHT, "escape added")
 
 
 func test_being_caught_ends_at_zero() -> void:
@@ -96,7 +123,11 @@ func test_being_caught_ends_at_zero() -> void:
 func test_buying() -> void:
 	var run := RunState.begin(9, false)
 	for i in 3:
-		run.complete_night(15.0, 5, 0)
+		var stats := NightStats.new()
+		stats.escaped = true
+		stats.keys = 5
+		stats.time = 15.0
+		run.complete_night(stats)
 	var offers := run.offers()
 	assert_gt(offers.size(), 0)
 	var id: StringName = offers[0]
@@ -104,3 +135,16 @@ func test_buying() -> void:
 	assert_true(run.buy(id))
 	assert_eq(run.insight, before - int(Habits.CATALOGUE[id].cost))
 	assert_false(run.buy(id), "once per morning")
+
+
+func test_coop_rules() -> void:
+	var start := Vector3(1, 0, 1)
+	var players := {0: {"alive": true, "pos": Vector3(5, 0, 5)}, 1: {"alive": false, "pos": Vector3.ZERO}}
+	assert_eq(CoopRules.respawn_point(1, players, start, null), Vector3(5, 0, 5), "next to a living partner")
+	players[0].alive = false
+	assert_eq(CoopRules.respawn_point(1, players, start, null), start, "start when nobody is alive")
+	assert_true(CoopRules.is_night_lost(players), "lost when all are caught")
+	players[0].alive = true
+	assert_false(CoopRules.is_night_lost(players), "not lost while one lives")
+	assert_false(CoopRules.is_night_lost({}), "empty is not lost")
+	assert_eq(CoopRules.CAUGHT_RESPAWN, 10.0)

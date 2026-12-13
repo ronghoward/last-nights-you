@@ -39,5 +39,5 @@ func test_truncated_or_altered_files_are_ignored() -> void:
 func test_bad_settings_fall_back() -> void:
 	var clean: Dictionary = store.clean_settings({"volume": 9.0, "fov": "wide", "brightness": NAN, "gentle": true, "extra": 1})
 	assert_eq(clean, {"volume": 1.0, "sensitivity": 1.0, "fov": 75.0, "brightness": 1.0,
-		"reduce_flashing": false, "fullscreen": false, "gentle": true, "detailed": true})
+		"reduce_flashing": false, "fullscreen": false, "gentle": true, "detailed": true, "coop_port": 24567})
 	assert_eq(store.clean_settings(null), store.DEFAULTS)

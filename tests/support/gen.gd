@@ -23,7 +23,14 @@ static func run(rng: RandomNumberGenerator, size: float) -> RunState:
 	for i in int(size * 12):
 		if rng.randf() < 0.2 and made.lucidity > 1:
 			made.lose_lucidity(rng.randf_range(1.0, 300.0))
-		made.complete_night(rng.randf_range(30.0, 400.0), rng.randi_range(0, 5), rng.randi_range(0, 3))
+		var stats := NightStats.new()
+		stats.escaped = rng.randf() < 0.8
+		stats.keys = rng.randi_range(0, 5)
+		stats.deaths = rng.randi_range(0, 3)
+		stats.catches = rng.randi_range(0, 2)
+		stats.unseen_near = rng.randf_range(0.0, 400.0)
+		stats.time = rng.randf_range(30.0, 400.0)
+		made.complete_night(stats)
 		for id in made.offers():
 			if rng.randf() < 0.7:
 				made.buy(id)

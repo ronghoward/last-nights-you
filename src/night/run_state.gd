@@ -5,8 +5,6 @@ extends RefCounted
 const WEEK := 7
 const LUCIDITY := 4
 const GENTLE_LUCIDITY := 6
-const ESCAPE_INSIGHT := 4
-const KEY_INSIGHT := 1
 
 var seed_value := 0
 var night := 1
@@ -43,12 +41,16 @@ func nights_survived() -> int:
 
 
 ## Returns the Insight gained.
-func complete_night(time: float, keys_found: int, deaths: int) -> int:
-	var gained := ESCAPE_INSIGHT + KEY_INSIGHT * maxi(0, keys_found)
+func complete_night(night_stats: NightStats) -> int:
+	var gained := night_stats.insight()
 	insight += gained
+	# Fold the night into the week's stats.
+	night_stats.time = maxi(0.0, night_stats.time)
+	night_stats.deaths = maxi(0, night_stats.deaths)
+	stats.time += night_stats.time
+	stats.caught += night_stats.catches
+	stats.deaths += night_stats.deaths
 	stats.insight += gained
-	stats.deaths += maxi(0, deaths)
-	stats.time += time
 	night += 1
 	bought.clear()
 	return gained

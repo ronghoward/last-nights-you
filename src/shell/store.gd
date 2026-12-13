@@ -4,12 +4,15 @@ extends Node
 const DEFAULTS := {
 	"volume": 0.8, "sensitivity": 1.0, "fov": 75.0, "brightness": 1.0,
 	"reduce_flashing": false, "fullscreen": false, "gentle": false, "detailed": true,
+	"coop_port": 24567,
 }
 const RANGES := {"volume": [0.0, 1.0], "sensitivity": [0.2, 3.0], "fov": [60.0, 100.0], "brightness": [0.5, 2.0]}
 
 var folder := "user://"
 var settings := DEFAULTS.duplicate()
 var profile := {"best_night": 0, "weeks": 0}
+## How the last load_run() went: "" (no file or fine), &"old_version" or &"damaged".
+var run_state := &""
 
 
 func _ready() -> void:
@@ -36,6 +39,9 @@ static func clean_settings(data: Variant) -> Dictionary:
 				if not is_finite(value):
 					continue
 				value = clampf(value, RANGES[key][0], RANGES[key][1])
+			elif key == "coop_port":
+				if not (value is int and value >= 1024 and value <= 65535):
+					continue
 			clean[key] = value
 	return clean
 
@@ -55,7 +61,16 @@ func save_run(run: RunState) -> void:
 
 
 func load_run() -> RunState:
-	return SaveCodec.decode_run(_read("run.dat"))
+	var data: Variant = _read("run.dat")
+	if data == null:
+		run_state = &""
+		return null
+	var result := SaveCodec.decode_run(data)
+	if result.has("run"):
+		run_state = &""
+		return result.run
+	run_state = result.get("error", &"damaged")
+	return null
 
 
 func clear_run() -> void:

@@ -3,22 +3,6 @@ extends RefCounted
 ## Builds each menu. Main decides what the buttons do.
 
 
-static func title(can_continue: bool, actions: Dictionary) -> Control:
-	var column := UiKit.column()
-	column.add_child(UiKit.label("Last Night's You", 78, UiKit.GOLD))
-	column.add_child(UiKit.label("Escape the pit. Something remembers how you did it.", 23, UiKit.MUTED))
-	column.add_child(_gap(26))
-	if can_continue:
-		column.add_child(UiKit.button("title-continue-button", "Continue", actions.resume))
-	column.add_child(UiKit.button("title-new-week-button", "New Week", actions.start))
-	column.add_child(UiKit.button("title-settings-button", "Settings", actions.settings))
-	column.add_child(UiKit.button("title-quit-button", "Quit", actions.quit))
-	if Store.profile.best_night > 0:
-		column.add_child(_gap(8))
-		column.add_child(UiKit.label("Most nights survived: %d     Weeks completed: %d" % [Store.profile.best_night, Store.profile.weeks], 18, UiKit.MUTED))
-	return _wrap(column, 0.35, false)
-
-
 static func confirm(text: String, yes: String, on_yes: Callable, on_no: Callable) -> Control:
 	var column := UiKit.column()
 	column.add_child(UiKit.label(text, 26))
@@ -32,8 +16,11 @@ static func pause(actions: Dictionary) -> Control:
 	column.add_child(UiKit.label("Paused", 44, UiKit.GOLD))
 	column.add_child(UiKit.button("pause-resume-button", "Resume", actions.resume))
 	column.add_child(UiKit.button("pause-settings-button", "Settings", actions.settings))
-	column.add_child(UiKit.button("pause-quit-button", "Save and quit to title", actions.quit))
-	column.add_child(UiKit.label("You will start this night again.", 17, UiKit.MUTED))
+	column.add_child(UiKit.button("pause-quit-button", String(actions.get("quit_label", "Save and quit")), actions.quit))
+	# The note only makes sense mid-night; the lobby's Quit leaves the game.
+	var note := String(actions.get("quit_note", "You will start this night again."))
+	if not note.is_empty():
+		column.add_child(UiKit.label(note, 17, UiKit.MUTED))
 	return _wrap(column, 0.7)
 
 
@@ -53,6 +40,25 @@ static func settings(on_change: Callable, on_close: Callable) -> Control:
 			Store.settings[row[0]] = on
 			on_change.call())
 		column.add_child(toggle)
+	# The co-op port (G1): unit 4 hosts on it.
+	var port_row := HBoxContainer.new()
+	port_row.add_theme_constant_override(&"separation", 18)
+	var port_label := UiKit.label("Co-op port", 21, UiKit.PAPER, false)
+	port_label.custom_minimum_size.x = 230
+	port_row.add_child(port_label)
+	var port := SpinBox.new()
+	port.name = "settings-coop_port-spin"
+	port.min_value = 1024
+	port.max_value = 65535
+	port.step = 1
+	port.value = Store.settings.coop_port
+	port.custom_minimum_size = Vector2(160, 34)
+	port.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	port.value_changed.connect(func(value: float) -> void:
+		Store.settings.coop_port = int(value)
+		on_change.call())
+	port_row.add_child(port)
+	column.add_child(port_row)
 	column.add_child(_gap(6))
 	var done := UiKit.button("settings-done-button", "Done", on_close)
 	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

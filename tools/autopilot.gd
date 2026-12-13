@@ -1,5 +1,5 @@
 extends Node
-## Plays the real game from title to ending, for end-to-end checks. Not exported.
+## Plays the real game from lobby to ending, for end-to-end checks. Not exported.
 ## godot --headless --fixed-fps 60 res://tools/autopilot.tscn -- seed=3 nights=7 gentle=0 shots=/some/folder
 ## Exit code 0 when the requested nights were survived, 1 when not.
 
@@ -40,9 +40,16 @@ func _ready() -> void:
 	main = preload("res://src/shell/main.tscn").instantiate()
 	add_child(main)
 	await _wait(1.5)
-	await _shot("01_title")
-	_press("title-settings-button")
+	await _shot("01_lobby")
+	# Settings from the lobby stand: stand at it and press Interact (L3).
+	main.lobby.player.place(Vector3(-3.2, 0, -2.0), 0.0)
+	await _wait(0.4)
+	await _tap_key(KEY_E)
 	await _wait(0.5)
+	if main.find_child("settings-done-button", true, false) == null:
+		print("MISSING settings screen from the lobby stand")
+		get_tree().quit(1)
+		return
 	await _shot("02_settings")
 	_press("settings-done-button")
 	_load_start = Time.get_ticks_usec()
@@ -77,8 +84,8 @@ func _physics_process(delta: float) -> void:
 			built.player.died.connect(func(_c: StringName) -> void:
 				falls += 1
 				print("night %d: fell at %s" % [number, built.player.position.snappedf(0.1)]))
-			built.escaped.connect(func(time: float, keys_found: int, deaths: int) -> void:
-				print("night %d escaped in %s, %d keys, %d falls, %d climbs, %d vents, %d rooms built" % [number, UiKit.time_text(time), keys_found, deaths, climbs, vents, built.builder.built_count()])
+			built.escaped.connect(func(stats: NightStats) -> void:
+				print("night %d escaped in %s, %d keys, %d falls, %d climbs, %d vents, %d rooms built" % [number, UiKit.time_text(stats.time), stats.keys, stats.deaths, climbs, vents, built.builder.built_count()])
 				climbs = 0
 				vents = 0)
 	if night == null and main.screen and not shots_taken.has(main.screen):
@@ -264,6 +271,17 @@ func _press(id: String) -> void:
 		get_tree().quit(1)
 		return
 	button.pressed.emit()
+
+
+func _tap_key(code: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = true
+	Input.parse_input_event(event)
+	await _wait(0.15)
+	event.pressed = false
+	Input.parse_input_event(event)
 
 
 func _wait(seconds: float) -> void:

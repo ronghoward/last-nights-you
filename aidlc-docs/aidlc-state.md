@@ -55,23 +55,26 @@
 |---|---|---|
 | 2 | Endless ball pit, pale monster, keys, easier, realistic rendering (`inception/requirements/change-request-2.md`) | COMPLETE |
 | 5 | Realism pass: GI, volumetrics, monster IK and skin relief, physics balls, clutter, camera feel, 32 kHz audio and occlusion (`inception/requirements/change-request-5.md`) | COMPLETE (pending playtest) |
-| 6 | Floors, bigger map, sketch monster, pitfall death/respawn, flashlight, confetti lobby, online co-op, self-aware monster, jumpscare (`inception/requirements/change-request-6.md`) | IN PROGRESS - Requirements, User Stories approved; INCEPTION done; CONSTRUCTION - world and monster Functional Designs approved; NFR Requirements and NFR Design done (AI-approved window); Amendment A1 (vents) approved; units 1 (world, incl. vents) and 2 (monster) built, committed and released as v2.1.0; units 3 (game: lobby) and 4 (co-op) not started |
+| 6 | Floors, bigger map, sketch monster, pitfall death/respawn, flashlight, confetti lobby, online co-op, self-aware monster, jumpscare (`inception/requirements/change-request-6.md`) | IN PROGRESS - units 1 (world) and 2 (monster) built, committed, released v2.1.0; unit 3 (game) code generation COMPLETE (steps 1-16, committed on `cr6-floors-coop`); unit 4 (co-op) next |
 | 3 | Remove shotgun, deeper procedural audio, heights (raised deck rooms + climb), player animations, multiplayer-ready architecture | IN PROGRESS (audio + heights done; animations and multiplayer architecture next) |
 
 ## Current Status
-- **Next Step**: CR6 unit 3 (game: confetti lobby with Solo and Co-op pads, rules, save) - start with its Functional Design (stop for approval), then unit 4 (co-op). The monster follow-up batch is done and committed.
+- **Next Step**: CR6 unit 4 (co-op). Functional Design first (per the CR6 stage plan), then Code Generation, then a commit. All under auto-approve mode.
 
-### Where we left off (2026-12-13)
-- **Branch**: `cr6-floors-coop` (checked out). `main` was fast-forwarded to it and pushed; both are on GitHub.
-- **Commits**: `9762c3b` unit 1 world (floors, vents, flashlight, pits); `949c4da` unit 2 monster (the Tall One); then an audit-only commit; then the monster follow-up batch (poses, HD4 marks, own sounds, cut-off/ambush tuning, netting-duct fix, detail levels).
-- **Release**: v2.1.0 (Latest) at https://github.com/ronghoward/last-nights-you/releases/tag/v2.1.0, with `build/macos/LastNightsYou.zip` and `build/windows/LastNightsYou.exe`. The release notes call it the first version with the Tall One. `project.godot` version is 2.1.0. The follow-up batch is NOT in this release; a new release comes after unit 3 or 4, per the release rule.
-- **Never commit**: `claude-qwen4.sh` (modified) and `kill-ollama.sh` (untracked); the user did not write them into this workflow.
-- **Checks on the follow-up batch**: GUT 62/62 tests (893 asserts); boot check clean; autopilot seed=35 full week WON (7 nights survived, caught once, every night escaped, 13:40 total); seed=35 from=7 night won. Not checked by a person: how the new poses look and move in play.
-- **Plans**: `construction/plans/world-code-generation-plan.md` (all done but step 22, the user's playtest), `construction/plans/monster-code-generation-plan.md` (open: step 13 playtest), `construction/plans/monster-followups-code-generation-plan.md` (all done). Summaries: `construction/world/code/code-summary.md`, `construction/monster/code/code-summary.md`.
-
-### Known gaps and follow-ups
-- Lobby messages (MW4, unit 3) not done.
-- The new poses and the monster's own sounds have not been seen or heard by a person yet (the closeup viewer has keys 6-9 for them).
+### Where we are (2026-12-13, unit 3 complete and committed)
+- **Branch**: `cr6-floors-coop`. CR6 unit 3 (game) is done: steps 1-16 complete, committed.
+- **CR6 unit 3 (game) - COMPLETE**: the lobby-to-ending loop.
+  - Rules layer: `night_stats.gd` (NightStats, `insight()`), `coop_rules.gd` (pure, unit 4's landing pad), `run_state.complete_night(stats)`, `save_codec.gd` VERSION 5 with run/old_version/damaged classification, `store.load_run` classification + co-op port (default 24567, G1).
+  - Night wiring: `night.gd` `Mode { SOLO, HOST, GUEST }`, NightStats pipeline, `escaped(stats)`/`caught(who, stats)`, `unseen_near` from `tall_one.sees_player`.
+  - Lobby: `lobby.gd` (cube room, confetti, Settings/Quit stands, pads, message board, colliders), `pad.gd` (Solo countdown, Co-op placeholder), `main.gd` boots into the lobby, `screens.gd` title removed + co-op port + parameterised pause.
+  - Tests: `test_night_rules.gd`, `test_lobby.gd` (new), `test_input_flow.gd`, `test_store.gd`, `gen.gd`, `autopilot.gd` updated for the new flow (G2).
+  - Verification: GUT suite 75/75, boot check clean, autopilot seed=35 full week WON (exit 0, 7 nights escaped, caught 1, frame median 7.32 ms).
+  - Code summary: `construction/game/code/code-summary.md`. Deviations recorded in the plan.
+- **Fixes found during unit 3 verification** (all committed): stand trigger areas needed `collision_mask = 2` (the player is on layer 2) and to inherit the podium's position instead of doubling it, with only a `Player` body counting; `_build_lobby` classifies the save before `add_child` so `_ready` sees `old_version`/`messages`; lobby room needed real colliders.
+- **Never commit**: `claude-qwen4.sh` (modified), `kill-ollama.sh` and `claude-qwen4-omlx.sh` (untracked).
+- **Stray file to flag**: `tests/shell/test_input_flow.gd.bak` is a tracked leftover backup; left out of the unit 3 commit.
+- **Plans**: `construction/plans/game-code-generation-plan.md` (unit 3, steps 1-16 checked). Design: `construction/game/`.
+- **Release rule**: a new release comes after unit 3 or 4, per the memory rule; v2.1.0 is current. Release after unit 4 (co-op) completes, with macOS zip + Windows exe.
 
 ### Handy tools
 - Monster viewer: `godot --path . res://tools/closeup.tscn` (drag to orbit, 1-5 stances, 6 climb 7 drop 8 duck 9 check, M mouth, F flashlight, L light, W walk, H head). Stills: `-- out=/path.jpg view=front|side|face|back`, `vent=out|in`, `night=monster|scare`.
@@ -85,13 +88,13 @@
 - [x] Workflow Planning
 - [x] Application Design
 - [x] Units Generation (world, monster, game, co-op)
-- [ ] Functional Design - EXECUTE per unit (world done, monster done and its follow-ups committed; game and co-op next)
+- [ ] Functional Design - EXECUTE per unit (world done, monster done and its follow-ups committed; game done and approved; co-op next)
 - [x] NFR Requirements (approved by user)
 - [x] NFR Design (AI-approved under user authorisation)
 - [ ] Infrastructure Design - SKIP (no servers)
-- [ ] Code Generation - EXECUTE per unit (branch cr6-floors-coop): world and monster done, committed, released v2.1.0; monster follow-up batch committed; game and co-op to do
+- [ ] Code Generation - EXECUTE per unit (branch cr6-floors-coop): world and monster done, committed, released v2.1.0; monster follow-up batch committed; game (unit 3) done and committed; co-op (unit 4) to do
 - [ ] Build and Test - EXECUTE
-- **CR6 approval mode**: stop for explicit approval at each stage (no auto-approve)
+- **CR6 approval mode**: was stop-at-each-stage; switched to auto-approve (2026-12-13, user instruction "Auto approve everything and use recommendations") - applies to unit 3 resume, unit 4, Build and Test, and release
 
 ## Workflow Preferences
 - For this first build the user asked for all questions to be answered by the AI and recommendations auto-approved. Ask again for later changes.

@@ -1,11 +1,12 @@
 class_name Main
 extends Node
-## Moves between the title, nights and mornings. Owns the run.
+## Moves between the lobby, nights and mornings. Owns the run.
 
 const CAUGHT_PAUSE := 2.6
 
 var run: RunState
 var night: Night
+var lobby: Lobby
 var screen: Control
 ## Notices about the game itself, for the Tall One's lines (whole session).
 var meta := MetaWatcher.new()
@@ -13,7 +14,6 @@ var meta := MetaWatcher.new()
 var _ui := CanvasLayer.new()
 var _overlay: Control
 var _curtain := ColorRect.new()
-var _backdrop: Node3D
 ## Frame-time readout, off unless DREAMHOUSE_FPS=1: the game's own numbers,
 ## because a headless run cannot see the GPU.
 var _fps_on := false
@@ -37,7 +37,7 @@ func _ready() -> void:
 	_apply_settings()
 	add_child(meta)
 	get_window().size_changed.connect(_scale_rendering)
-	show_title()
+	show_lobby()
 
 
 func _process(delta: float) -> void:
@@ -53,18 +53,54 @@ func _process(delta: float) -> void:
 		_fps_worst = 0.0
 
 
-func show_title() -> void:
+func show_lobby() -> void:
 	_clear_night()
 	run = null
-	_build_backdrop()
+	_build_lobby()
 	Sound.set_mood(&"title")
+
+
+func _build_lobby() -> void:
+	if lobby:
+		lobby.queue_free()
+		lobby = null
+	lobby = Lobby.new()
+	# Classify the save and gather the board's lines before the lobby builds
+	# itself: _ready runs inside add_child, and the stands and board read these.
+	Store.load_run()
+	lobby.old_version = Store.run_state == &"old_version"
+	lobby.messages = lobby_messages()
+	add_child(lobby)
+	lobby.solo_pressed.connect(_on_solo_pad)
+	lobby.coop_pressed.connect(_on_coop_pad)
+	lobby.settings_pressed.connect(open_settings)
+	lobby.quit_pressed.connect(_quit_from_lobby)
+	_lift_curtain()
+
+
+## Up to 3 lines from the Tall One for the lobby board (MW4, rule L6).
+func lobby_messages() -> Array[String]:
+	var lines: Array[String] = []
+	for id: StringName in meta.pending:
+		for line: Array in LineBook.LINES:
+			if StringName(line[0]) == id and lines.size() < 3:
+				lines.append(String(line[2]))
+				break
+	if lines.size() < 3 and run == null and Store.run_state != &"old_version":
+		var saved := Store.load_run()
+		if saved != null and saved.memory.nights_learned > 0:
+			lines.append("I remember %d nights of you." % saved.memory.nights_learned)
+	return lines
+
+
+func _on_solo_pad() -> void:
+	# The saved week continues when there is one and it is not old or damaged (P3, P4).
 	var saved := Store.load_run()
-	_show(Screens.title(saved != null, {
-		"resume": func() -> void: _resume(saved),
-		"start": func() -> void: _ask_new_week() if saved != null else new_week(),
-		"settings": open_settings,
-		"quit": get_tree().quit,
-	}))
+	if saved != null:
+		run = saved
+		start_night()
+	else:
+		new_week()
 
 
 func new_week(seed_value := -1) -> void:
@@ -74,9 +110,19 @@ func new_week(seed_value := -1) -> void:
 	start_night()
 
 
+func _on_coop_pad() -> void:
+	# Unit 4 wires Host and Join here; until then the pad says so (P5).
+	lobby.say("Co-op is not open yet")
+
+
+func _quit_from_lobby() -> void:
+	get_tree().quit()
+
+
 func start_night() -> void:
 	_clear_night()
 	_clear_screen()
+	_clear_lobby()
 	night = Night.new()
 	night.process_mode = Node.PROCESS_MODE_PAUSABLE
 	night.add_to_group(&"sound_space")
@@ -91,7 +137,6 @@ func start_night() -> void:
 
 func show_morning(gained := 0) -> void:
 	_clear_night()
-	_build_backdrop()
 	Sound.set_mood(&"title")
 	_show(Screens.morning(run, gained, _on_buy.bind(gained), start_night))
 
@@ -106,20 +151,23 @@ func open_settings() -> void:
 
 
 func pause() -> void:
-	if night == null or night.over:
-		return
-	get_tree().paused = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_open_overlay(Screens.pause({"resume": unpause, "settings": open_settings, "quit": func() -> void:
-		Store.save_run(run)
-		_close_overlay()
-		show_title()}))
+	if night != null and not night.over:
+		get_tree().paused = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_open_overlay(Screens.pause({"resume": unpause, "settings": open_settings, "quit": func() -> void:
+			Store.save_run(run)
+			_close_overlay()
+			show_lobby()}))
+	elif lobby != null:
+		get_tree().paused = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_open_overlay(Screens.pause({"resume": unpause, "settings": open_settings, "quit": _quit_from_lobby, "quit_label": "Quit", "quit_note": ""}))
 
 
 func unpause() -> void:
 	_close_overlay()
 	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if night != null else Input.MOUSE_MODE_VISIBLE
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -127,9 +175,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if _overlay == null:
 			pause()
-		elif night == null:
-			Store.save_settings()
-			_close_overlay()
 		else:
 			Store.save_settings()
 			unpause()
@@ -140,19 +185,6 @@ func _notification(what: int) -> void:
 		pause()
 
 
-func _resume(saved: RunState) -> void:
-	run = saved
-	# Night 1 has no morning before it.
-	if run.night == 1:
-		start_night()
-	else:
-		show_morning()
-
-
-func _ask_new_week() -> void:
-	_open_overlay(Screens.confirm("Start again and lose your saved week?", "Start a new week", new_week, _close_overlay))
-
-
 func _on_buy(id: StringName, gained: int) -> void:
 	if run.buy(id):
 		Sound.play(&"chime", -8.0)
@@ -160,25 +192,24 @@ func _on_buy(id: StringName, gained: int) -> void:
 		_show(Screens.morning(run, gained, _on_buy.bind(gained), start_night))
 
 
-func _on_escaped(time: float, keys_found: int, deaths: int) -> void:
-	var gained := run.complete_night(time, keys_found, deaths)
+func _on_escaped(stats: NightStats) -> void:
+	var gained := run.complete_night(stats)
 	var won := run.nights_survived() == RunState.WEEK
 	Store.save_run(run)
 	Store.note_progress(run.nights_survived(), won)
 	await _drop_curtain(Color(1.0, 0.95, 0.84) if not Store.settings.reduce_flashing else Color(0.01, 0.015, 0.05), 0.9)
 	if won:
 		_clear_night()
-		_build_backdrop()
 		Sound.set_mood(&"title")
 		_show(Screens.ending(true, run, "", {"insomnia": show_morning.bind(gained), "title": func() -> void:
 			Store.clear_run()
-			show_title()}))
+			show_lobby()}))
 	else:
 		show_morning(gained)
 
 
-func _on_caught(who: String, time: float) -> void:
-	var alive := run.lose_lucidity(time)
+func _on_caught(who: String, stats: NightStats) -> void:
+	var alive := run.lose_lucidity(stats.time)
 	if alive:
 		Store.save_run(run)
 	else:
@@ -191,9 +222,8 @@ func _on_caught(who: String, time: float) -> void:
 		start_night()
 	else:
 		_clear_night()
-		_build_backdrop()
 		Sound.set_mood(&"title")
-		_show(Screens.ending(false, run, who, {"start": new_week, "title": show_title}))
+		_show(Screens.ending(false, run, who, {"start": new_week, "title": show_lobby}))
 
 
 func _apply_settings() -> void:
@@ -311,9 +341,12 @@ func _clear_night() -> void:
 		night.remove_from_group(&"sound_space")
 		night.queue_free()
 		night = null
-	if _backdrop:
-		_backdrop.queue_free()
-		_backdrop = null
+
+
+func _clear_lobby() -> void:
+	if lobby:
+		lobby.queue_free()
+		lobby = null
 
 
 func _drop_curtain(color: Color, seconds: float) -> void:
@@ -325,11 +358,3 @@ func _drop_curtain(color: Color, seconds: float) -> void:
 
 func _lift_curtain() -> void:
 	create_tween().tween_property(_curtain, "color:a", 0.0, 0.7)
-
-
-## A quiet room with a few past selves standing in it.
-func _build_backdrop() -> void:
-	if _backdrop:
-		_backdrop.queue_free()
-	_backdrop = Backdrop.new()
-	add_child(_backdrop)

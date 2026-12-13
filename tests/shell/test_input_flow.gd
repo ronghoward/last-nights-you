@@ -54,12 +54,27 @@ func _pad(button: JoyButton, down: bool) -> void:
 	Input.parse_input_event(event)
 
 
-func test_keyboard_from_title_to_walking() -> void:
-	await _tap(KEY_ENTER)
-	assert_not_null(main.night, "Enter starts a week")
+## Start a week the way the game does now: stand on the Solo pad and let the
+## lobby's loop count it down (P1-P3). The pad's trigger must reach Main.
+func _start_week() -> void:
+	main.lobby.player.place(main.lobby.solo.position, 0.0)
+	var frames := 0
+	while main.night == null and frames < 240:
+		await wait_physics_frames(1)
+		frames += 1
+
+
+func test_keyboard_from_lobby_to_walking() -> void:
+	await _start_week()
+	assert_not_null(main.night, "the Solo pad starts a week")
 	var player := main.night.player
 	var start := player.position
 	_key(KEY_W, true)
+	# A parsed keypress takes a few frames to register; measure from when it lands.
+	var guard := 0
+	while not Input.is_action_pressed(&"move_forward") and guard < 12:
+		await wait_physics_frames(1)
+		guard += 1
 	# Short enough to stay in the space every room keeps clear: the house is random here.
 	await wait_physics_frames(15)
 	_key(KEY_W, false)
@@ -76,34 +91,35 @@ func test_keyboard_from_title_to_walking() -> void:
 
 
 func test_escape_pauses_and_resumes() -> void:
-	await _tap(KEY_ENTER)
+	await _start_week()
 	await _tap(KEY_ESCAPE)
 	assert_true(get_tree().paused)
 	await _tap(KEY_ESCAPE)
 	assert_false(get_tree().paused)
 
 
-func test_gamepad_starts_and_changes_prompts() -> void:
+func test_gamepad_changes_prompts() -> void:
+	await _start_week()
+	assert_eq(Controls.label(&"interact"), "E")
 	_pad(JOY_BUTTON_A, true)
 	await wait_process_frames(2)
 	_pad(JOY_BUTTON_A, false)
 	await wait_process_frames(2)
-	assert_not_null(main.night)
 	assert_eq(Controls.label(&"interact"), "X")
 	await _tap(KEY_SHIFT)
 	assert_eq(Controls.label(&"interact"), "E")
 
 
-func test_quit_to_title_then_continue() -> void:
-	await _tap(KEY_ENTER)
+func test_quit_to_lobby_then_continue() -> void:
+	await _start_week()
 	var seed_value := main.run.seed_value
 	await _tap(KEY_ESCAPE)
 	main.find_child("pause-quit-button", true, false).pressed.emit()
-	await wait_process_frames(3)
+	await wait_physics_frames(3)
 	assert_null(main.night)
 	assert_false(get_tree().paused)
-	main.find_child("title-continue-button", true, false).pressed.emit()
-	await wait_process_frames(3)
+	assert_not_null(main.lobby, "back in the lobby")
+	await _start_week()
 	assert_eq(main.run.seed_value, seed_value)
 	assert_not_null(main.night)
 
@@ -112,13 +128,18 @@ func test_quit_to_title_then_continue() -> void:
 ## from the frame after take-off (the bug: upward velocity was pinned for
 ## every airborne frame, so jumping did nothing at all).
 func test_space_jumps_and_comes_back_down() -> void:
-	await _tap(KEY_ENTER)
+	await _start_week()
 	var player := main.night.player
 	await wait_physics_frames(10)
 	assert_true(player.is_on_floor(), "the player should rest on the floor")
 	var y0 := player.position.y
 	_key(KEY_SPACE, true)
-	await wait_physics_frames(2)
+	# Hold the key until the leap actually starts: a press and a release that
+	# land in one flush cancel out, and the jump never fires.
+	var guard := 0
+	while player.is_on_floor() and guard < 12:
+		await wait_physics_frames(1)
+		guard += 1
 	_key(KEY_SPACE, false)
 	var peak := y0
 	var frames := 0
@@ -126,7 +147,6 @@ func test_space_jumps_and_comes_back_down() -> void:
 		peak = maxf(peak, player.position.y)
 		frames += 1
 		await wait_physics_frames(1)
-	print("JUMP y0=", y0, " peak=", peak, " frames=", frames, " on_floor=", player.is_on_floor(), " vy=", player.velocity.y, " driver=", player.driver.is_valid(), " frozen=", player.frozen)
 	assert_gt(peak - y0, 0.3, "Space should leave the ground")
 	assert_lt(peak - y0, 0.7, "the jump should stay a child's leap")
 	assert_gt(frames, 8, "the leap should be an arc, not a teleport")

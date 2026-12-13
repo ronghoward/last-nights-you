@@ -37,6 +37,8 @@ var yaw := 0.0
 ## {id: {pos, eye, flags, yaw, beam, hideout_pos (or INF), grace}} from Night each tick.
 var targets: Dictionary = {}
 var time := 0.0
+## True while it sees player 0 (NightStats unseen-near time, rule I2).
+var sees_player := false
 
 var _rng := RandomNumberGenerator.new()
 var _noises: Array[Dictionary] = []
@@ -60,6 +62,8 @@ var _step_sound := 0.0
 var _scrape_sound := 0.0
 var _breath: AudioStreamPlayer3D
 var _crack_at := -1.0
+## Player ids it saw this tick, for NightStats unseen-near time.
+var _seen_ids: Dictionary = {}
 
 
 func setup(new_nav: NavGraph, new_layout: HouseLayout, new_memory: HabitMemory, is_gentle: bool, seed_value: int) -> void:
@@ -108,6 +112,7 @@ func _physics_process(delta: float) -> void:
 		_noises.clear()
 		return
 	var senses := _sense()
+	sees_player = _seen_ids.has(0)
 	var before := brain.state
 	brain.update(delta, senses)
 	if brain.state != before:
@@ -192,6 +197,9 @@ func _sense() -> Dictionary:
 						break
 	var senses := {"heard": heard, "seen": seen, "beam_seen": beam_seen, "beam_on_face": dazzled, "pos": position,
 		"arrived": _route.is_empty() or _step >= _route.size()}
+	_seen_ids = {}
+	for entry: Dictionary in seen:
+		_seen_ids[int(entry.player_id)] = true
 	senses.roam_goal = _roam_goal()
 	senses.search_spot = _free_point(brain.last_known + Vector3(_rng.randf_range(-4.0, 4.0), 0, _rng.randf_range(-4.0, 4.0))) if brain.last_known != Vector3.INF else senses.roam_goal
 	senses.intercept = _intercept()
