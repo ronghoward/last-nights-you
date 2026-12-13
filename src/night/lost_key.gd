@@ -46,6 +46,15 @@ func dig(delta: float, speed: float) -> bool:
 	progress += delta * speed / DIG_TIME
 	if progress < 1.0 or found:
 		return false
+	mark_found()
+	return true
+
+
+## Mark the key found and play its leaving. The digger's machine already did
+## this; the other side sees it go the same way (A4, co-op).
+func mark_found() -> void:
+	if found:
+		return
 	found = true
 	_jingle.stop()
 	Sound.play(&"chime", -2.0)
@@ -54,7 +63,6 @@ func dig(delta: float, speed: float) -> bool:
 	tween.tween_property(_model, "scale", Vector3.ONE * 0.01, 0.5).set_delay(0.25)
 	tween.tween_property(_light, "light_energy", 0.0, 0.8)
 	tween.chain().tween_callback(hide)
-	return true
 
 
 func _process(delta: float) -> void:

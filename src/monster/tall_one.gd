@@ -33,6 +33,9 @@ var brain: MonsterBrain
 var body := TallBody.new()
 var gentle := false
 var present := false
+## Co-op guest (A1): the guest never runs the brain. Night sets this and drives
+## the body from MONSTER_STATE; _physics_process stands down entirely.
+var remote := false
 var yaw := 0.0
 ## {id: {pos, eye, flags, yaw, beam, hideout_pos (or INF), grace}} from Night each tick.
 var targets: Dictionary = {}
@@ -103,6 +106,10 @@ func head_position() -> Vector3:
 
 
 func _physics_process(delta: float) -> void:
+	# The co-op guest renders this body from MONSTER_STATE and never simulates
+	# it (A1): no senses, no brain, no catching - Night drives the pose itself.
+	if remote:
+		return
 	time += delta
 	for id: int in targets:
 		log.sample(id, time, targets[id].pos, targets[id].flags)

@@ -8,10 +8,17 @@ signal solo_pressed
 signal coop_pressed
 signal settings_pressed
 signal quit_pressed
+## The host's both-on-pad countdown finished (C6): Main sends NIGHT_START and
+## both dreamers begin the night.
+signal coop_start
 
 const ROOM := 14.0
 const WALL := 0.3
 const CONFETTI := 420
+## Own PLAYER_STATE goes out at 30 Hz in the co-op lobby (S1).
+const STATE_RATE := 1.0 / 30.0
+## LOBBY_STATE goes out a few times a second, only when it changes (C5).
+const LOBBY_RATE := 0.25
 
 ## Shown once when the save was from an older version (S2).
 var old_version := false
@@ -26,6 +33,27 @@ var _confetti_bits: Array[Dictionary] = []
 var _say_label: Label3D
 var _say_time := 0.0
 var _stand_nodes: Array[Node3D] = []
+
+# --- Co-op (unit 4) -----------------------------------------------------------
+## Set by Main on connect (C5): both dreamers stand in this room and see each
+## other as a Partner. The host runs the both-on-pad countdown and asks for
+## NIGHT_START; the guest follows LOBBY_STATE. Null in the solo lobby (G1).
+var session: NetSession
+var is_host := false
+var partner: Partner
+## The sender's clock for the lobby's PLAYER_STATE stream.
+var lobby_time := 0.0
+var _state_in := 0.0
+var _lobby_in := 0.0
+## The guest's pad occupancy, as the host knows it from the PAD message.
+var _guest_on_pad := false
+var _pad_sent := false
+var _coop_counting := false
+var _coop_countdown := 0.0
+var _coop_tick := -1
+var _last_msg := ""
+var _last_bits := -1
+var _last_countdown := -99.0
 
 
 func _ready() -> void:
@@ -216,14 +244,16 @@ var _stand_nearby: Node3D
 var _stand_signals: Dictionary[Node3D, Signal] = {}
 
 
-## The Solo and Co-op pads (P1-P5).
+## The Solo and Co-op pads (P1-P5). The Co-op pad counts down like the Solo one
+## and opens the CoopPanel (C1); in the co-op lobby its own countdown stands
+## down while the host's both-on-pad countdown runs.
 func _build_pads() -> void:
 	solo = Pad.new()
 	solo.position = Vector3(-2.2, 0, 2.6)
 	solo.triggered.connect(func() -> void: solo_pressed.emit())
 	add_child(solo)
 	coop = Pad.new()
-	coop.label_text = "Co-op is not open yet"
+	coop.label_text = "Co-op"
 	coop.position = Vector3(2.2, 0, 2.6)
 	coop.triggered.connect(func() -> void: coop_pressed.emit())
 	add_child(coop)
@@ -274,7 +304,7 @@ func _build_player() -> void:
 	player.camera.make_current()
 
 
-## Says a short line above the room (used by the Co-op pad placeholder).
+## Says a short line above the room (the co-op lobby's status lines).
 func say(text: String) -> void:
 	if _say_label == null:
 		_say_label = Label3D.new()
@@ -287,6 +317,167 @@ func say(text: String) -> void:
 		add_child(_say_label)
 	_say_label.text = text
 	_say_time = 3.0
+
+
+# --- Co-op lobby (unit 4) -----------------------------------------------------
+
+## True while a co-op session is live in this lobby (C5).
+func is_in_coop() -> bool:
+	return session != null and session.state == NetSession.State.CONNECTED
+
+
+## The session is up: both dreamers stand in this room. The Partner is the
+## other dreamer, rendered from their PLAYER_STATE through the Interpolator
+## (S3, S46). The host's pad countdown drives the night start (C6); the guest
+## follows LOBBY_STATE.
+func enter_coop(new_session: NetSession, as_host: bool) -> void:
+	if is_in_coop():
+		return
+	session = new_session
+	is_host = as_host
+	lobby_time = 0.0
+	_state_in = STATE_RATE
+	_lobby_in = LOBBY_RATE
+	_guest_on_pad = false
+	_pad_sent = false
+	# The Solo pad becomes the way back to solo; the Co-op pad waits for the
+	# host's countdown, so its own trigger stands down.
+	solo.set_label("Leave co-op")
+	coop.set_label("Co-op")
+	coop.counts = false
+	partner = Partner.new()
+	partner.setup(&"Guest" if as_host else &"Host")
+	add_child(partner)
+	session.message.connect(_on_net_message)
+
+
+## Back to the solo lobby (C2, D1-D3): the Partner goes, the pads come back.
+func exit_coop() -> void:
+	if session:
+		session.message.disconnect(_on_net_message)
+	session = null
+	is_host = false
+	if partner:
+		partner.queue_free()
+		partner = null
+	_guest_on_pad = false
+	_coop_counting = false
+	_coop_countdown = 0.0
+	_coop_tick = -1
+	_last_msg = ""
+	_last_bits = -1
+	_last_countdown = -99.0
+	if solo:
+		solo.set_label("")
+	if coop:
+		coop.set_label("Co-op")
+		coop.counts = true
+
+
+## Network messages the lobby cares about. The night kinds (PLAYER_STATE goes to
+## the partner here; NIGHT_START, MORNING, BYE belong to Main).
+func _on_net_message(kind: int, fields: Array) -> void:
+	match kind:
+		Protocol.Kind.PLAYER_STATE:
+			if partner and session and session.state == NetSession.State.CONNECTED:
+				partner.push_state(float(fields[0]), fields[1], float(fields[2]), float(fields[3]), int(fields[4]), int(fields[5]), float(fields[6]))
+		Protocol.Kind.PAD:
+			if is_host:
+				# The guest's pad occupancy, as the host knows it (C5, C6).
+				_guest_on_pad = bool(fields[0])
+		Protocol.Kind.LOBBY_STATE:
+			if not is_host:
+				_apply_lobby_state(fields)
+
+
+## The guest folds the host's lobby state (C5): the countdown shows on the pad,
+## the status line above the room keeps both in step. Bit 0 of `bits` is the
+## host's own pad occupancy - the guest watches the Partner walk onto the pad.
+func _apply_lobby_state(fields: Array) -> void:
+	var countdown := float(fields[1])
+	var msg := str(fields[2])
+	if countdown >= 0.0:
+		coop.set_label("Starting in %d" % int(ceil(countdown)))
+	elif coop.label_text != "Co-op":
+		coop.set_label("Co-op")
+	if msg != "":
+		say(msg)
+
+
+## The host's streams: own PLAYER_STATE at 30 Hz, the guest's pad occupancy in
+## LOBBY_STATE, and the both-on-pad countdown that asks for NIGHT_START (C6).
+func _coop_process(delta: float) -> void:
+	lobby_time += delta
+	_state_in -= delta
+	if _state_in <= 0.0:
+		_state_in = STATE_RATE
+		var st := player.state()
+		session.send(Protocol.Kind.PLAYER_STATE, [lobby_time, st.pos, st.yaw, st.pitch, st.flags, PersonBody.anim_id(st.anim), st.battery])
+	if is_host:
+		# The guest tells the host when they step on or off the pad.
+		if coop.occupied() != _pad_sent:
+			_pad_sent = coop.occupied()
+		_coop_pad_tick(delta)
+		_lobby_in -= delta
+		if _lobby_in <= 0.0:
+			_lobby_in = LOBBY_RATE
+			_broadcast_lobby_state()
+	else:
+		# The guest sends its own pad occupancy (PAD, N4).
+		if coop.occupied() != _pad_sent:
+			_pad_sent = coop.occupied()
+			session.send(Protocol.Kind.PAD, [_pad_sent])
+
+
+## C6: the night starts only when both players stand on the pad. The host
+## confirms with a three-second countdown, then asks Main for NIGHT_START.
+func _coop_pad_tick(delta: float) -> void:
+	var both := coop.occupied() and _guest_on_pad
+	if both:
+		if not _coop_counting:
+			_coop_counting = true
+			_coop_countdown = Pad.COUNT_TIME
+			_coop_tick = -1
+		_coop_countdown -= delta
+		var whole := int(ceil(_coop_countdown))
+		if whole != _coop_tick and whole > 0:
+			_coop_tick = whole
+			Sound.play(&"click", -4.0)
+			coop.set_label("Starting in %d" % whole)
+		if _coop_countdown <= 0.0:
+			_coop_counting = false
+			coop.set_label("Co-op")
+			coop_start.emit()
+	else:
+		_coop_counting = false
+		_coop_countdown = Pad.COUNT_TIME
+		_coop_tick = -1
+		if coop.label_text != "Co-op":
+			coop.set_label("Co-op")
+
+
+## The host keeps the guest's lobby in step (C5): who is on the pad, the
+## countdown, and the status line. Only sent when something changed.
+func _broadcast_lobby_state() -> void:
+	var bits := (1 if coop.occupied() else 0) | (2 if _guest_on_pad else 0)
+	var countdown := _coop_countdown if _coop_counting else -1.0
+	var msg := _coop_message()
+	if bits == _last_bits and countdown == _last_countdown and msg == _last_msg:
+		return
+	_last_bits = bits
+	_last_countdown = countdown
+	_last_msg = msg
+	session.send(Protocol.Kind.LOBBY_STATE, [bits, countdown, msg])
+
+
+func _coop_message() -> String:
+	if not _guest_on_pad:
+		return "Get on the Co-op pad"
+	if not coop.occupied():
+		return "Your friend is not on the pad yet"
+	if _coop_counting:
+		return "Starting..."
+	return ""
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -303,6 +494,9 @@ func _physics_process(delta: float) -> void:
 		pad.set_occupied(on)
 		if on:
 			pad.tick(delta)
+	# Co-op (unit 4): the state stream, the pad messages and the countdown.
+	if is_in_coop():
+		_coop_process(delta)
 	# Confetti scatter (L2).
 	_scatter_confetti(delta)
 	if _say_time > 0.0:

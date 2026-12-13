@@ -9,12 +9,16 @@ signal cancelled
 
 const COUNT_TIME := 3.0
 
-## Text shown above the pad. Empty means the pad does its countdown; set for
-## the Co-op pad, which only says "not open yet" (P5).
+## Text shown above the pad. Empty means nothing shows.
 var label_text := ""
+## Whether the pad counts down and triggers (P1). The Co-op pad counts down too
+## (C1: standing on it opens the CoopPanel), but in the co-op lobby its
+## countdown stands down while the host's both-on-pad countdown runs.
+var counts := true
 var _occupied := false
 var _countdown := 0.0
 var _last_tick := -1
+var _fired := false
 var _mesh: MeshInstance3D
 var _label: Label3D
 
@@ -41,6 +45,14 @@ func occupied() -> bool:
 	return _occupied
 
 
+## Change the text above the pad after it is built (the co-op lobby relabels
+## the pads: the Solo pad becomes the way back to solo, the Co-op pad waits).
+func set_label(text: String) -> void:
+	label_text = text
+	if _label:
+		_label.text = text
+
+
 func set_occupied(on: bool) -> void:
 	if on == _occupied:
 		return
@@ -48,18 +60,19 @@ func set_occupied(on: bool) -> void:
 	if on:
 		_countdown = COUNT_TIME
 		_last_tick = -1
-		if label_text == "":
+		_fired = false
+		if counts:
 			Sound.play(&"click", -6.0)
 	else:
 		_countdown = 0.0
 		_last_tick = -1
-		if label_text == "":
+		if counts:
 			cancelled.emit()
 
 
 ## Called every frame by the lobby while occupied.
 func tick(delta: float) -> void:
-	if not _occupied or label_text != "":
+	if not _occupied or not counts or _fired:
 		return
 	_countdown -= delta
 	var whole := int(ceil(_countdown))
@@ -68,4 +81,5 @@ func tick(delta: float) -> void:
 		Sound.play(&"click", -4.0)
 	if _countdown <= 0.0:
 		_countdown = 0.0
+		_fired = true
 		triggered.emit()

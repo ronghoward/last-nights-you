@@ -86,3 +86,40 @@ func buy(id: StringName) -> bool:
 	if id == Habits.HEAVY_SLEEPER:
 		lucidity += 1
 	return true
+
+
+# --- Co-op morning (unit 4, W4) ----------------------------------------------
+
+## What the host sends the guest at morning: the insight gained, the offers and
+## the habit levels, packed so the wire carries only ints (N7). The offers ride
+## as catalogue indices (4 bits each); the habit levels as 2 bits each. The
+## guest recomputes its offers from the folded habits - same seed, same night -
+## so they come out the same as the host's.
+func morning_fields(gained: int) -> Array:
+	var ids := Habits.CATALOGUE.keys()
+	var offers_packed := 0
+	var offers := offers()
+	for i in offers.size():
+		if i >= 3:
+			break
+		offers_packed |= ids.find(offers[i]) << (4 * i)
+	var habits_packed := 0
+	for i in ids.size():
+		habits_packed |= level(ids[i]) << (2 * i)
+	return [maxi(0, gained), offers_packed, habits_packed]
+
+
+## Fold the host's morning into this (display-only) run: the night is over, the
+## insight is banked, the host's habit levels replace this run's, and the
+## offers come out of the folded habits. The guest's own save is never touched
+## (W1, D3) - this run is ephemeral.
+func apply_morning(fields: Array) -> void:
+	if fields.size() != 3:
+		return
+	insight += maxi(0, int(fields[0]))
+	night += 1
+	bought.clear()
+	var ids := Habits.CATALOGUE.keys()
+	var packed := int(fields[2])
+	for i in ids.size():
+		habits[ids[i]] = (packed >> (2 * i)) & 0x3

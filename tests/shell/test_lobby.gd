@@ -93,12 +93,39 @@ func test_lobby_pad_starts_the_night() -> void:
 	assert_not_null(main.night, "the Solo pad starts a week")
 
 
-func test_coop_pad_says_not_open_yet() -> void:
+func test_coop_pad_opens_the_panel() -> void:
+	# C1: standing on the Co-op pad opens the CoopPanel; no night starts.
 	main.lobby.coop.set_occupied(true)
-	main.lobby.coop.tick(0.1)
-	# The pad only says; nothing starts.
-	assert_null(main.night)
-	assert_eq(main.lobby.coop.label_text, "Co-op is not open yet")
+	for i in 3:
+		main.lobby.coop.tick(1.0)
+	assert_null(main.night, "the pad does not start a night")
+	assert_not_null(main._coop_panel, "the CoopPanel opened")
+	assert_true(main._overlay is CoopPanel, "the panel is the open overlay")
+
+
+func test_coop_pad_fires_once() -> void:
+	# The pad triggers once per occupancy: more ticks while still standing on it
+	# must not keep re-firing (the panel would reopen every frame).
+	main.lobby.coop.set_occupied(true)
+	for i in 6:
+		main.lobby.coop.tick(1.0)
+	assert_not_null(main._coop_panel, "the panel opened on the first countdown")
+	for i in 6:
+		main.lobby.coop.tick(1.0)
+	assert_null(main.night, "re-firing starts nothing")
+
+
+func test_coop_start_begins_the_night() -> void:
+	# C6: the host's both-on-pad countdown asks Main for the night. The lobby's
+	# coop_start signal is wired to start_night in _build_lobby, so emitting it
+	# begins a night (solo here - no session - which is what proves the wiring).
+	# In the real flow the host's run exists by now: WELCOME sets it when the
+	# first guest is accepted (W1), and the guest cannot reach the pad before
+	# that. The test supplies one so start_night has its week.
+	main.run = RunState.begin(5, false)
+	main.lobby.coop_start.emit()
+	await wait_physics_frames(3)
+	assert_not_null(main.night, "the countdown's end starts the night")
 
 
 func test_old_save_shows_a_message_then_a_fresh_week() -> void:

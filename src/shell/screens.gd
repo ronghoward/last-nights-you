@@ -66,7 +66,10 @@ static func settings(on_change: Callable, on_close: Callable) -> Control:
 	return _wrap(column, 0.8)
 
 
-static func morning(run: RunState, gained: int, on_buy: Callable, on_sleep: Callable) -> Control:
+## The morning Habits screen (W2). `read_only` is the co-op guest's copy (W3):
+## the buys are inert, a note says the host is choosing, and the sleep button
+## waits - the next night arrives as the host's NIGHT_START, not a local start.
+static func morning(run: RunState, gained: int, on_buy: Callable, on_sleep: Callable, read_only := false) -> Control:
 	var column := UiKit.column(16)
 	var last := run.night - 1
 	column.add_child(UiKit.label("Morning", 50, UiKit.GOLD))
@@ -74,14 +77,17 @@ static func morning(run: RunState, gained: int, on_buy: Callable, on_sleep: Call
 		column.add_child(UiKit.label("You got out. %s night is over.\nThe house will be bigger tonight." % Days.day_name(last), 23))
 	var status := "Insight %d" % run.insight + ("  (+%d)" % gained if gained > 0 else "") + "      Lucidity %d" % run.lucidity
 	column.add_child(UiKit.label(status, 24, UiKit.GOLD))
+	if read_only:
+		column.add_child(UiKit.label("Your friend is choosing.", 19, UiKit.MUTED))
 	var table := HBoxContainer.new()
 	table.alignment = BoxContainer.ALIGNMENT_CENTER
 	table.add_theme_constant_override(&"separation", 18)
 	for id in run.offers():
-		table.add_child(_offer(run, id, on_buy))
+		table.add_child(_offer(run, id, on_buy, read_only))
 	column.add_child(table)
-	var sleep := UiKit.button("morning-sleep-button", "Sleep until %s" % Days.day_name(run.night), on_sleep)
+	var sleep := UiKit.button("morning-sleep-button", "Waiting for your friend" if read_only else "Sleep until %s" % Days.day_name(run.night), on_sleep)
 	sleep.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	sleep.disabled = read_only
 	column.add_child(sleep)
 	return _wrap(column, 0.5)
 
@@ -113,7 +119,7 @@ static func message(title_text: String, body: String) -> Control:
 	return _wrap(column, 0.9, false)
 
 
-static func _offer(run: RunState, id: StringName, on_buy: Callable) -> Control:
+static func _offer(run: RunState, id: StringName, on_buy: Callable, read_only := false) -> Control:
 	var habit: Dictionary = Habits.CATALOGUE[id]
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override(&"panel", UiKit.box(Color(0.09, 0.11, 0.24, 0.95), Color(0.30, 0.34, 0.58), 18))
@@ -133,7 +139,8 @@ static func _offer(run: RunState, id: StringName, on_buy: Callable) -> Control:
 	var buy := UiKit.button("morning-buy-%s-button" % id, caption, on_buy.bind(id))
 	buy.custom_minimum_size.x = 250
 	buy.add_theme_font_size_override(&"font_size", 18)
-	buy.disabled = not run.can_buy(id)
+	# W3: only the host buys; the guest's buttons are inert.
+	buy.disabled = read_only or not run.can_buy(id)
 	column.add_child(buy)
 	return card
 

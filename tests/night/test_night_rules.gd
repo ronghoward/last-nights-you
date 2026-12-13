@@ -148,3 +148,39 @@ func test_coop_rules() -> void:
 	assert_false(CoopRules.is_night_lost(players), "not lost while one lives")
 	assert_false(CoopRules.is_night_lost({}), "empty is not lost")
 	assert_eq(CoopRules.CAUGHT_RESPAWN, 10.0)
+
+
+func test_morning_round_trip() -> void:
+	# W4: the host's MORNING carries insight gained, offers and habit levels;
+	# the guest folds them into its ephemeral week and the two stay in step.
+	var host := RunState.begin(9, false)
+	host.habits[&"socks"] = 1
+	var stats := NightStats.new()
+	stats.escaped = true
+	stats.keys = 2
+	var gained := host.complete_night(stats)
+	var fields := host.morning_fields(gained)
+	assert_eq(fields.size(), 3)
+	assert_eq(int(fields[0]), gained, "the insight gained rides along")
+	var guest := RunState.begin(9, false)
+	guest.night = 1
+	guest.apply_morning(fields)
+	assert_eq(guest.night, host.night, "the nights stay in step")
+	assert_eq(guest.insight, host.insight, "the insight stays in step")
+	assert_eq(guest.level(&"socks"), 1, "the habit levels fold across")
+	assert_eq(guest.offers(), host.offers(), "the offers come out the same")
+
+
+func test_morning_packing_stays_in_range() -> void:
+	# Nine habits at two bits each, and every field a plain int (N7).
+	var run := RunState.begin(4, false)
+	for id: StringName in Habits.CATALOGUE:
+		run.habits[id] = int(Habits.CATALOGUE[id].max)
+	var fields := run.morning_fields(0)
+	for field: Variant in fields:
+		assert_eq(typeof(field), TYPE_INT)
+	assert_lt(int(fields[2]), 1 << 18, "nine habits at two bits each")
+	var back := RunState.begin(4, false)
+	back.apply_morning(fields)
+	for id: StringName in Habits.CATALOGUE:
+		assert_eq(back.level(id), run.level(id), "nothing is lost in the packing")

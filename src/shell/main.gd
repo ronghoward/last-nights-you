@@ -10,6 +10,14 @@ var lobby: Lobby
 var screen: Control
 ## Notices about the game itself, for the Tall One's lines (whole session).
 var meta := MetaWatcher.new()
+## Co-op (unit 4): the live session, from the CoopPanel until it ends. Null in
+## the solo flow (G1).
+var session: NetSession
+var _coop_panel: CoopPanel
+## The guest's spawn point, from NIGHT_START (C6).
+var _coop_guest_spawn := Vector3.INF
+## The guest's own night numbers, stashed until the host's MORNING arrives (W4).
+var _guest_stats: NightStats
 
 var _ui := CanvasLayer.new()
 var _overlay: Control
@@ -75,6 +83,9 @@ func _build_lobby() -> void:
 	lobby.coop_pressed.connect(_on_coop_pad)
 	lobby.settings_pressed.connect(open_settings)
 	lobby.quit_pressed.connect(_quit_from_lobby)
+	# C6: the host's both-on-pad countdown asks for the night (start_night sends
+	# NIGHT_START and builds the night in HOST mode).
+	lobby.coop_start.connect(start_night)
 	_lift_curtain()
 
 
@@ -94,6 +105,16 @@ func lobby_messages() -> Array[String]:
 
 
 func _on_solo_pad() -> void:
+	if session != null and lobby != null and lobby.is_in_coop():
+		# The Solo pad is the way back to solo while co-op is open (C5).
+		_leave_coop()
+		return
+	if session != null:
+		# A co-op session is pending (the panel is open, or joining); the Solo
+		# pad stands down until it is resolved.
+		if lobby:
+			lobby.say("Co-op is open")
+		return
 	# The saved week continues when there is one and it is not old or damaged (P3, P4).
 	var saved := Store.load_run()
 	if saved != null:
@@ -110,9 +131,205 @@ func new_week(seed_value := -1) -> void:
 	start_night()
 
 
+## C1: standing on the Co-op pad opens the CoopPanel. A session already open
+## means the pad backs out (panel open) or ends the session (co-op lobby).
 func _on_coop_pad() -> void:
-	# Unit 4 wires Host and Join here; until then the pad says so (P5).
-	lobby.say("Co-op is not open yet")
+	if session != null:
+		if _coop_panel != null:
+			_on_coop_cancelled()
+		elif lobby != null and lobby.is_in_coop():
+			_leave_coop()
+		return
+	session = NetSession.new()
+	add_child(session)
+	session.message.connect(_on_net_message)
+	session.joined.connect(_on_coop_connected)
+	session.left.connect(_on_session_left)
+	# W1: the host's week is loaded and saved; WELCOME carries it to the guest.
+	session.welcome_fields = func() -> Array: return _welcome_fields()
+	var panel := CoopPanel.new()
+	panel.session = session
+	panel.connected.connect(_on_coop_connected)
+	panel.cancelled.connect(_on_coop_cancelled)
+	panel.failed.connect(_on_session_failed)
+	_coop_panel = panel
+	_open_overlay(panel)
+
+
+## WELCOME's six fields (H5): the host's week, as the guest needs it. The week
+## is loaded when the first guest is accepted, or begun fresh and saved (W1).
+func _welcome_fields() -> Array:
+	if run == null:
+		var saved := Store.load_run()
+		if saved != null:
+			run = saved
+		else:
+			run = RunState.begin(randi(), Store.settings.gentle)
+			Store.save_run(run)
+	var levels := 0
+	for value: Variant in run.habits.values():
+		levels += int(value)
+	return [run.seed_value, run.night, run.lucidity, run.insight, levels, 0]
+
+
+## The guest's ephemeral week from the host's WELCOME (W1): seed, night,
+## lucidity and insight. The guest's own save is never touched (D3).
+func _guest_run(welcome: Array) -> RunState:
+	var guest_run := RunState.new()
+	if welcome.size() >= 4:
+		guest_run.seed_value = int(welcome[0])
+		guest_run.night = int(welcome[1])
+		guest_run.lucidity = int(welcome[2])
+		guest_run.insight = int(welcome[3])
+	return guest_run
+
+
+## Connected to both `session.joined(peer_id)` and the panel's 0-arg
+## `connected`; the default keeps either call shape legal, and the is_in_coop
+## guard takes it once.
+func _on_coop_connected(_peer_id := -1) -> void:
+	if session == null or lobby == null or lobby.is_in_coop():
+		return  # the panel and the session signal both fire; take it once
+	_close_overlay()
+	_coop_panel = null
+	if session.role == NetSession.Role.HOST:
+		lobby.enter_coop(session, true)
+	else:
+		run = _guest_run(session.welcome_data)
+		lobby.enter_coop(session, false)
+
+
+## C2: the player backed out of the panel - nothing was connected, or the
+## connection is shut down and both fall back to their own lobby.
+func _on_coop_cancelled() -> void:
+	_close_overlay()
+	_coop_panel = null
+	_end_coop_session()
+
+
+## End the co-op session from the lobby (C5): both sides get the goodbye and
+## fall back to their own solo lobby.
+func _leave_coop() -> void:
+	if session:
+		session.close()  # BYE (D4)
+	_end_coop_session()
+	if lobby != null:
+		lobby.exit_coop()
+		lobby.say("Co-op closed")
+
+
+func _end_coop_session() -> void:
+	if session == null:
+		return
+	session.close()
+	session.queue_free()
+	session = null
+	_coop_panel = null
+	_coop_guest_spawn = Vector3.INF
+	_guest_stats = null
+
+
+## The other side is gone (BYE, a drop, or a PING timeout) (D1-D3, S49).
+func _on_session_left(_peer_id: int) -> void:
+	if session == null:
+		return
+	if night != null and session.role == NetSession.Role.HOST:
+		# D1: the host continues solo; the night goes on as it always did.
+		night.partner_left()
+		night.hud.hint("Your friend left. The night goes on.", 5.0)
+		_end_coop_session()
+	elif night != null:
+		# D2/D3: the guest's in-progress night ends; the guest's own save is
+		# untouched (it was never the host's week).
+		_end_coop_session()
+		_clear_night()
+		show_lobby()
+		_show(Screens.message("Connection lost", "Your friend left. You are back in your own lobby."))
+		await get_tree().create_timer(4.0).timeout
+		_clear_screen()
+	else:
+		_end_coop_session()
+		if lobby != null:
+			if lobby.is_in_coop():
+				lobby.exit_coop()
+			lobby.say("Your friend left")
+
+
+## The connection could not be made, or the friend refused (H3, H4, H6): the
+## player is told why and is back in their own lobby.
+func _on_session_failed(reason: String) -> void:
+	if session == null:
+		return
+	_end_coop_session()
+	_close_overlay()
+	_coop_panel = null
+	show_lobby()
+	_show(Screens.message("Co-op", reason))
+	await get_tree().create_timer(4.0).timeout
+	_clear_screen()
+
+
+## Network messages Main owns: the night start (C6), the morning (W4) and the
+## goodbye (D4). The lobby owns PLAYER_STATE, PAD and LOBBY_STATE; the night owns
+## PLAYER_STATE, MONSTER_STATE, ACTION, NOISE and EVENT.
+func _on_net_message(kind: int, fields: Array) -> void:
+	if session == null:
+		return
+	match kind:
+		Protocol.Kind.BYE:
+			_on_session_left(-1)
+		Protocol.Kind.NIGHT_START:
+			_on_night_start(fields)
+		Protocol.Kind.MORNING:
+			_on_morning(fields)
+
+
+## C6: the night begins on both machines from the host's seed and spawn points.
+## Only the guest receives this - the host sends it and builds its own night.
+func _on_night_start(fields: Array) -> void:
+	if session.role != NetSession.Role.GUEST or fields.size() < 6:
+		return
+	run.seed_value = int(fields[0])
+	run.night = int(fields[1])
+	run.gentle = bool(fields[5])
+	_coop_guest_spawn = fields[4] as Vector3
+	_start_coop_night(Night.Mode.GUEST)
+
+
+## W4: the host's morning - insight gained, offers and habit levels - folds into
+## the guest's ephemeral week, and the guest's morning screen shows it (W2, W3).
+func _on_morning(fields: Array) -> void:
+	if session.role != NetSession.Role.GUEST or run == null:
+		return
+	run.apply_morning(fields)
+	if _guest_stats != null:
+		run.stats.time += _guest_stats.time
+		run.stats.caught += _guest_stats.catches
+		run.stats.deaths += _guest_stats.deaths
+		_guest_stats = null
+	var gained := maxi(0, int(fields[0]))
+	await _drop_curtain(Color(1.0, 0.95, 0.84) if not Store.settings.reduce_flashing else Color(0.01, 0.015, 0.05), 0.9)
+	_clear_night()
+	Sound.set_mood(&"title")
+	if run.nights_survived() == RunState.WEEK:
+		_show(Screens.ending(true, run, "", {"insomnia": _guest_week_done, "title": _guest_week_done}))
+	else:
+		_show(Screens.morning(run, gained, func(_id: StringName) -> void: pass, func() -> void: pass, true))
+
+
+## The guest's week is the host's (S48): after the week ends, the guest goes
+## back to their own lobby - no new week of their own.
+func _guest_week_done() -> void:
+	_end_coop_session()
+	show_lobby()
+
+
+func _is_coop_guest() -> bool:
+	return session != null and session.role == NetSession.Role.GUEST
+
+
+func _is_coop_host() -> bool:
+	return session != null and session.role == NetSession.Role.HOST and session.state == NetSession.State.CONNECTED
 
 
 func _quit_from_lobby() -> void:
@@ -120,6 +337,13 @@ func _quit_from_lobby() -> void:
 
 
 func start_night() -> void:
+	if _is_coop_host():
+		# C6: the host confirms the night and sends NIGHT_START to the guest;
+		# both machines build the same world from the host's seed.
+		var spawns := Night.coop_spawns(run.seed_value, run.night)
+		session.send(Protocol.Kind.NIGHT_START, [run.seed_value, run.night, 1, spawns[0], spawns[1], run.gentle])
+		_start_coop_night(Night.Mode.HOST)
+		return
 	_clear_night()
 	_clear_screen()
 	_clear_lobby()
@@ -128,6 +352,28 @@ func start_night() -> void:
 	night.add_to_group(&"sound_space")
 	night.setup(run)
 	night.meta = meta
+	night.escaped.connect(_on_escaped)
+	night.caught.connect(_on_caught)
+	add_child(night)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_lift_curtain()
+
+
+## Build the night for a co-op session: the host runs it as HOST, the guest as
+## GUEST from the host's seed and spawn point. Main has set the session (and the
+## guest's spawn) before add_child, as Night's co-op wiring expects.
+func _start_coop_night(new_mode: Night.Mode) -> void:
+	_clear_screen()
+	_clear_night()
+	_clear_lobby()
+	night = Night.new()
+	night.process_mode = Node.PROCESS_MODE_PAUSABLE
+	night.add_to_group(&"sound_space")
+	night.setup(run, new_mode)
+	night.meta = meta
+	night.session = session
+	if new_mode == Night.Mode.GUEST:
+		night.coop_spawn = _coop_guest_spawn
 	night.escaped.connect(_on_escaped)
 	night.caught.connect(_on_caught)
 	add_child(night)
@@ -156,6 +402,9 @@ func pause() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_open_overlay(Screens.pause({"resume": unpause, "settings": open_settings, "quit": func() -> void:
 			Store.save_run(run)
+			if session != null:
+				# Leaving a co-op night ends the session for both (D1-D3).
+				_end_coop_session()
 			_close_overlay()
 			show_lobby()}))
 	elif lobby != null:
@@ -175,6 +424,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if _overlay == null:
 			pause()
+		elif _overlay is CoopPanel:
+			# ESC backs out of the Co-op panel without connecting (C2).
+			_on_coop_cancelled()
 		else:
 			Store.save_settings()
 			unpause()
@@ -193,8 +445,15 @@ func _on_buy(id: StringName, gained: int) -> void:
 
 
 func _on_escaped(stats: NightStats) -> void:
+	if _is_coop_guest():
+		# W4: the guest's morning comes from the host's MORNING message; the
+		# guest's own save is never touched (W1, D3).
+		_guest_stats = stats
+		return
 	var gained := run.complete_night(stats)
 	var won := run.nights_survived() == RunState.WEEK
+	if _is_coop_host():
+		session.send(Protocol.Kind.MORNING, run.morning_fields(gained))
 	Store.save_run(run)
 	Store.note_progress(run.nights_survived(), won)
 	await _drop_curtain(Color(1.0, 0.95, 0.84) if not Store.settings.reduce_flashing else Color(0.01, 0.015, 0.05), 0.9)
@@ -203,12 +462,22 @@ func _on_escaped(stats: NightStats) -> void:
 		Sound.set_mood(&"title")
 		_show(Screens.ending(true, run, "", {"insomnia": show_morning.bind(gained), "title": func() -> void:
 			Store.clear_run()
+			_end_coop_session()
 			show_lobby()}))
 	else:
 		show_morning(gained)
 
 
 func _on_caught(who: String, stats: NightStats) -> void:
+	if _is_coop_guest():
+		# S48: the week is the host's. The guest's save is untouched (W1, D3);
+		# the guest waits for the host's next NIGHT_START instead of restarting
+		# the night locally.
+		_guest_stats = stats
+		await get_tree().create_timer(0.7).timeout
+		await _drop_curtain(Color(0.01, 0.015, 0.05), 0.5)
+		_show(Screens.message("The night is lost", "%s caught you both.\nYour friend will start the next night." % who))
+		return
 	var alive := run.lose_lucidity(stats.time)
 	if alive:
 		Store.save_run(run)
@@ -223,7 +492,9 @@ func _on_caught(who: String, stats: NightStats) -> void:
 	else:
 		_clear_night()
 		Sound.set_mood(&"title")
-		_show(Screens.ending(false, run, who, {"start": new_week, "title": show_lobby}))
+		_show(Screens.ending(false, run, who, {"start": new_week, "title": func() -> void:
+			_end_coop_session()
+			show_lobby()}))
 
 
 func _apply_settings() -> void:

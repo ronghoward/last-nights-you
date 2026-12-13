@@ -756,3 +756,115 @@
 **Context**: Construction, CR6 unit 3 Code Generation, step 16 complete; commit made on cr6-floors-coop.
 
 ---
+
+## CR6 unit 3 - committed
+**Timestamp**: 2026-12-13T12:27:59Z
+**User Input**: (none; continuation of the auto-approved resume)
+**AI Response**: "Committed CR6 unit 3 (game) as 038463f on cr6-floors-coop: 32 files, +1479/-140. Excluded claude-qwen4.sh, kill-ollama.sh and claude-qwen4-omlx.sh. Only those three scripts remain uncommitted."
+**Context**: Construction, CR6 unit 3 complete and committed.
+
+---
+
+## CR6 unit 4 - Functional Design complete (auto-approved)
+**Timestamp**: 2026-12-13T12:32:14Z
+**User Input**: (none; continuation of the auto-approved resume)
+**AI Response**: "Designed CR6 unit 4 (co-op). Wrote construction/plans/coop-functional-design-plan.md (5 questions answered with the recommended options under auto-approve) and construction/coop/functional-design/: domain-entities.md (NetSession, Protocol with the 14 message kinds, WorldSync, Interpolator, MoveCheck, CoopPanel, Partner, Night HOST/GUEST), business-rules.md (H session/handshake, A host-authority, S sync/rates, R respawn/lost-night, W host-week, D disconnects, N network hygiene, P port/UPnP, C panel/pad), business-logic-model.md (session lifecycle, handshake, lobby co-op flow, night sync, partner pipeline, morning read-only, disconnects), frontend-components.md (CoopPanel, partner name tag, HUD, morning read-only), story-traceability.md (S42-S50 mapped to rules and tests). Approved under auto-approve; proceeding to Code Generation."
+**Context**: Construction, CR6 unit 4 Functional Design complete; auto-approved.
+
+---
+
+## Code Generation - Unit 4 (co-op), steps 5-7
+**Timestamp**: 2026-12-13T13:08:13Z
+**User Input**: "Pick up where you left off. Auto approve everything and use recommendations" (carried over; auto-approve run)
+**AI Response**: Built src/net/session.gd (ENetSceneMultiplayer transport: SceneMultiplayer + send_bytes/peer_packet, host/join/close, HELLO->WELCOME/REFUSE handshake, one-peer limit, PING/PONG 1 Hz, 10 s join + drop timeout, UPnP on a background thread) and src/net/world_sync.gd (shared-world state, apply/broadcast, players_view for CoopRules). Added tests/net/test_session.gd (6) and tests/net/test_world_sync.gd (7). Verified the ENet transport across two headless processes (reliable guest->host and unreliable host->guest both deliver). Net suite now 38 tests / 170 asserts, all passing. Marked plan steps 5-7 [x]; recorded 4 deviations (PING/PONG split, raw-packet transport, two-process handshake verification, WELCOME field mapping).
+**Context**: CONSTRUCTION / Code Generation, unit 4 (co-op). Next: step 8 person_body.gd.
+
+---
+
+## Code Generation - Unit 4 (co-op), steps 8-10
+**Timestamp**: 2026-12-13T13:14:22Z
+**User Input**: "Pick up where you left off. Auto approve everything and use recommendations" (carried over; auto-approve run)
+**AI Response**: Built src/house/person_body.gd (stylised procedural humanoid over a joint hierarchy - capsules/boxes/spheres, 11 stance animations, anim int<->name mapping, name_anchor for the tag) and src/house/partner.gd (PersonBody driven by PLAYER_STATE through the Interpolator a beat behind, "Host"/"Guest" name tag, flashlight from FLASH_FLAG, 3D footsteps and breathing). Added tests/house/test_partner.gd (5 tests / 8 asserts, all passing). Marked plan steps 8-10 [x].
+**Context**: CONSTRUCTION / Code Generation, unit 4 (co-op). Next: step 11 night.gd HOST/GUEST.
+
+---
+
+## Resume - CR6 unit 4 code generation, step 11
+**Timestamp**: 2026-12-13T13:35:00Z
+**User Input**: "Resume"
+**AI Response**: Resumed CR6 unit 4 (co-op) code generation at step 11 (night.gd HOST/GUEST), under the standing auto-approve mode ("Auto approve everything and use recommendations", 2026-12-13). Loaded the session-continuity artifacts: coop functional design (domain-entities, business-rules H/A/S/R/W/D/N/P/C, business-logic-model, frontend-components, story-traceability S42-S50), the coop code-generation plan (steps 1-10 checked), and the dependent code (night.gd, coop_rules.gd, session.gd, world_sync.gd, protocol.gd, interpolator.gd, move_check.gd, partner.gd, tall_one.gd, player.gd, main.gd, lobby.gd, pad.gd, screens.gd). Steps 1-10 are uncommitted on cr6-floors-coop; continuing to step 18 under auto-approve.
+**Context**: CONSTRUCTION / Code Generation, unit 4 (co-op), resume from the pause after step 10.
+
+---
+
+## Resume - CR6 unit 4 code generation, step 11 verified
+**Timestamp**: 2026-12-13T14:43:37Z
+**User Input**: "Resume"
+**AI Response**: Resumed again at step 11. Found the step 11 code already in the working tree from the paused session: night.gd HOST/GUEST wiring (WorldSync ownership, PLAYER_STATE 30 Hz / MONSTER_STATE 20 Hz streams, guest ACTION/NOISE handling with MoveCheck + snap back, catch/respawn through CoopRules next to the partner, guest remote monster rendering), tall_one.gd `remote` flag (A1: guest never simulates the brain), lost_key.gd `mark_found` (A4: the other side sees the key go). Fixed one defect found by the suite: MoveCheck's `wall_ok` callable was inverted - Night's `_wall_ok` returns true for spaces a player can legitimately occupy, but `_open` treated true as "blocked", so duct/ladder/furniture-top positions were snapped back; `_open` now honours the callable's polarity (true = OK) and the embedded-position test's callable was corrected to match. Verified: full GUT suite 120/120 (1112 asserts, including the 40-test net suite), headless boot check clean. Marked plan step 11 [x].
+**Context**: CONSTRUCTION / Code Generation, unit 4 (co-op), step 11 complete. Next: step 12 coop_panel.gd.
+
+---
+
+## CR6 unit 4 - Code Generation steps 12-14
+**Timestamp**: 2026-12-13T15:12:00Z
+**User Input**: (none; continuation of the auto-approved resume)
+**AI Response**: Built the co-op shell. Step 12: src/shell/coop_panel.gd (Host/Join/Cancel overlay with address field, status label, copy button; address_ok validation for C4/H6; UPnP result once resolved, P3) plus session.gd additions (welcome_data for the guest's ephemeral week, upnp_resolved, share_address). Step 13: pad.gd gained `counts` gating, a `_fired` guard and `set_label`; lobby.gd gained the co-op lobby (enter_coop/exit_coop, Partner from PLAYER_STATE, PAD from the guest, LOBBY_STATE from the host, the host's both-on-pad countdown that asks for NIGHT_START, the Solo pad becoming "Leave co-op"); main.gd gained the session lifecycle (panel, welcome fields, guest's ephemeral run from WELCOME, NIGHT_START handling, MORNING send/receive, co-op-aware escaped/caught - the guest never saves and waits for the host's next NIGHT_START, D1-D3 disconnect handling, leave-coop). night.gd's guest night-lost path now emits caught so the guest knows the night is over. RunState gained morning_fields/apply_morning (W4, packed ints). screens.gd morning gained read_only (W3: buys inert, "Your friend is choosing", sleep waits). Tests: test_coop_panel.gd (5), test_night_rules morning round-trip and packing (2), test_lobby's placeholder test replaced with panel-opening and fires-once tests. Verified: full GUT suite 128/128 (1157 asserts), headless boot check clean. Marked plan steps 12-14 [x].
+**Context**: CONSTRUCTION / Code Generation, unit 4 (co-op), steps 12-14 complete. Next: step 15 export presets, step 16 coop_smoke.
+
+---
+
+## Resume - CR6 unit 4 code generation, steps 15-16
+**Timestamp**: 2026-12-13T16:05:00Z
+**User Input**: "resume"
+**AI Response**: Resumed CR6 unit 4 (co-op) code generation at step 15 under the standing auto-approve mode ("Auto approve everything and use recommendations", 2026-12-13). Step 15 confirmed: export_presets.cfg carries `app_sandbox/network_server=true` and `network_client=true` (the builds are not sandboxed, so UDP needs no entitlement today; the flags future-proof sandboxing; entitlements will be verified with a codesign check at export). While designing the step 16 smoke test, found and fixed two defects: (1) `lobby.coop_start` was emitted by the lobby's both-on-pad countdown but never connected in main.gd's `_build_lobby`, so the co-op night could never start - now connected to `start_night` (C6); (2) night.gd's `_coop_positions` read `partner.position`, which is always the origin because only the Partner's child `body` moves - the guest's catch respawn silently degraded to start_point instead of next to the partner (R1/R3) - now reads `partner.body.position`. Both recorded as deviations. Next: write tools/coop_smoke.gd + .tscn (step 16).
+**Context**: CONSTRUCTION / Code Generation, unit 4 (co-op), steps 15-16.
+
+---
+
+## CR6 unit 4 - Code Generation step 16 (coop_smoke)
+**Timestamp**: 2026-12-13T16:20:00Z
+**User Input**: "What step are we on now?" (mid-turn; answered: step 16) then continued the auto-approved run
+**AI Response**: Built tools/coop_smoke.gd + coop_smoke.tscn - the two-instance headless smoke test (G2, N6) on localhost port 24611, seed 4242. The story it plays: guest joins (HELLO->WELCOME, ephemeral week from W1), both stand on the Co-op pad, the host's 3 s countdown asks for NIGHT_START (C6), both build the night from the host seed (HOST/GUEST), the partner body tracks the other dreamer (S46/S3), the guest digs the first key and the host marks it through ACTION (A4), the host digs the rest and the door opens on both sides, the host scripts a catch of the guest (R1), the guest wakes next to the host through the RESPAWN EVENT, and the guest disconnects so the host's night goes on solo (D1). Both processes exit 0 on success, 1 on stall (150 s watchdog). Design notes recorded as deviations: the guest jumps its night clock once before teleporting to a key so the host's MoveCheck reads the teleport as a legal slow move (N5's logic is covered by the pure unit tests); the scripted catch lands ~9 s in, well before the Tall One's 20 s arrival (TallOne.ARRIVE), so no accidental catch can interfere. Added test_lobby.gd::test_coop_start_begins_the_night for the C6 wiring fixed earlier this session. Removed the superseded temporary tools/net_probe.gd and net_probe_main.gd (+ .uid). Ran --import clean (coop_smoke.gd.uid generated). Full GUT suite running.
+**Context**: CONSTRUCTION / Code Generation, unit 4 (co-op), step 16 complete. Next: step 17 verification.
+
+---
+
+## CR6 unit 4 - Code Generation step 17 (verification)
+**Timestamp**: 2026-12-13T16:40:00Z
+**User Input**: "are you done?"
+**AI Response**: Ran step 17 verification. Headless boot check: clean (exit 0). First full GUT re-run (full log captured; the earlier exit-code-0 run proved nothing because gut_cmdln's early-error paths also exit 0): 128/129 passing, 1158/1159 asserts - the single failure was the new test_coop_start_begins_the_night, which emitted coop_start with no session so start_night built a night on a null run and the night's _physics_process threw Nil errors every frame (GUT counts those as unexpected errors). Verified the real flow is safe: _welcome_fields sets the host's run when the first guest is accepted (W1) and the guest cannot reach the pad before WELCOME, so run always exists when coop_start fires - the gap was test setup, not a game bug. Fixed the test to supply main.run = RunState.begin(5, false) before emitting. Re-ran the full suite; autopilot solo week (seed=35 nights=7) running in parallel, nights 1-4 escaped so far. Next: GUT summary, coop_smoke two-process run, autopilot result, then step 18.
+**Context**: CONSTRUCTION / Code Generation, unit 4 (co-op), step 17 in progress.
+
+---
+
+## CR6 unit 4 - Code Generation step 17 (verification): BYE-ordering fix
+**Timestamp**: 2026-12-13T16:45:00Z
+**User Input**: (none; post-compaction resume under the standing auto-approve mode - "Pick up where you left off. Auto approve everything and use recommendations")
+**AI Response**: The step 17 two-process coop_smoke run exposed a session defect: `session.close()` tried to send BYE over an already-dead peer ("Trying to send a raw packet via a multiplayer peer which is not connected"). Root cause: `_on_peer_disconnected`/`_on_server_disconnected` set the session state *after* `left.emit`, so the synchronous end-of-night handler (`main` -> `session.close()`) still saw a live session and sent BYE on a gone peer. Fixed by setting the state *before* `left.emit` (host -> LISTENING for D1 solo continue, guest -> CLOSED), so `close()` sees a dead session and skips the BYE. Also hardened `coop_smoke.gd` logging: stdout is block-buffered when redirected, so a killed process can lose its tail; `_log` now persists each line to `/tmp/coop_smoke_<role>.log` (FileAccess append) so the record survives process death. Recorded as a deviation in the plan.
+**Context**: CONSTRUCTION / Code Generation, unit 4 (co-op), step 17 verification - first fix.
+
+---
+
+## CR6 unit 4 - Code Generation step 17 (verification): partner-body contamination fix
+**Timestamp**: 2026-12-13T16:50:00Z
+**User Input**: (none; post-compaction resume under the standing auto-approve mode)
+**AI Response**: The coop_smoke partner-proximity check failed: the partner body was stuck at the lobby pad (PAD_POS 2.2,0,2.6) instead of the guest's night spawn. Diagnosis via a buffer dump: the guest's lobby sends PLAYER_STATE on the *lobby* clock until `queue_free` completes at night-start, and the lobby clock runs *ahead* of the night clock; the last few lobby states (lobby_time ~3.1) leaked into the host's/guest's night `Interpolator`, so `_latest_time` became the lobby clock and `sample(_latest_time - BUFFER)` rendered the stale lobby state at PAD_POS. Fixed with a clock-reversal guard in `Partner.push_state`: if an incoming state's `time` is older than the newest one seen, a stale stream arrived after a fresh one, so the buffer is dropped (`interp.clear()`, `_latest_time = -1.0`, `_last_pos = Vector3.INF`) and the state is pushed, letting the body re-converge on the night stream. Added `Interpolator.clear()`. The guard covers both sides uniformly (both call `push_state`); the guest's one-shot `night.time += 60` teleport does not trip it (forward jump, not reversal). Recorded as a deviation in the plan.
+**Context**: CONSTRUCTION / Code Generation, unit 4 (co-op), step 17 verification - second fix.
+
+---
+
+## CR6 unit 4 - Code Generation step 17 (verification): all checks green
+**Timestamp**: 2026-12-13T16:55:00Z
+**User Input**: (none; post-compaction resume under the standing auto-approve mode)
+**AI Response**: Step 17 verification complete and green after the two fixes. (1) Full GUT suite: 129/129 passing, 1158 asserts, "All tests passed!" - re-run after this session's edits, proving the GDScript parses and there are no regressions (the 4 test_partner tests all push states in increasing-time order, so the new guard never fires). (2) Boot check clean (autopilot boots main.tscn lobby -> ending). (3) Autopilot solo G1: WON - seed=35 nights=7 gentle=0, 7 nights survived, caught 1, falls 0, exit 0 (G1 preserved). (4) coop_smoke (trimmed, the committed version): both processes exit 0 with the full story - host: hosting -> guest joined -> lobby partner tracks -> night as HOST (seed 4242) -> partner body (12.0,0,38.0) matches guest -> guest key shared -> all keys shared + door open -> caught guest -> guest woke -> night goes on solo -> PASS; guest: join -> lobby partner tracks host -> night as GUEST -> partner tracks host -> dug first key -> all keys + door -> caught -> woke next to host -> left co-op -> PASS. The buffer dump on the host showed all-night states (no lobby contamination) and the partner body converging on the guest's spawn. Marked plan step 17 [x].
+**Context**: CONSTRUCTION / Code Generation, unit 4 (co-op), step 17 complete. Next: step 18 (docs + commit).
+
+---
+
+## CR6 unit 4 - Code Generation step 18 (docs + commit)
+**Timestamp**: 2026-12-13T17:00:00Z
+**User Input**: (none; post-compaction resume under the standing auto-approve mode)
+**AI Response**: Step 18 documentation and commit. Updated `construction/coop/code/code-summary.md` (interpolator `clear()`, partner clock-reversal guard, session BYE-ordering rows; Deviations section now names the two step-17 fixes). Updated `aidlc-state.md` (Current Status -> Build and Test next; CR6 row -> unit 4 code generation COMPLETE; "Where we are" rewritten for unit 4; CR6 stage plan -> Functional Design and Code Generation marked [x]). Appended this audit trail. Committed unit 4 on `cr6-floors-coop`, excluding `claude-qwen4.sh`, `kill-ollama.sh` and `claude-qwen4-omlx.sh`, and leaving `tests/shell/test_input_flow.gd.bak` out. Marked plan step 18 [x].
+**Context**: CONSTRUCTION / Code Generation, unit 4 (co-op), step 18 complete. All four CR6 units built and committed. Next: CR6 Build and Test stage, then release.
+
+---
