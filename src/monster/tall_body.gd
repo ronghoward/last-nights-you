@@ -16,6 +16,8 @@ const SHIN := 1.0
 const ANKLE := 0.1
 ## Head radii: narrow, tall, slightly too small for the body.
 const HEAD := Vector3(0.11, 0.15, 0.13)
+## Needle teeth along the slit; half that on plain graphics.
+const TEETH := 30
 ## How the stances hold the body: hip height, spine lean, where the wrists
 ## hang (x out, y up, z forward), stride length.
 const STANCES := {
@@ -26,6 +28,15 @@ const STANCES := {
 	&"scare": [1.72, 0.5, Vector3(0.6, 2.25, 0.95), 1.5],
 	# Folded into a duct on elbows and knees (it is also scaled down to fit).
 	&"crawl": [0.95, 1.45, Vector3(0.38, 0.35, 1.25), 1.0],
+	# Up a ladder or net: upright, close to the wall, the arms taking turns
+	# high above the head (the climb cycle swings them).
+	&"climb": [1.55, 0.3, Vector3(0.42, 1.5, 0.5), 1.6],
+	# Down through a gap: knees bent high, arms out front, the claws spread.
+	&"drop": [1.15, 0.95, Vector3(0.55, 0.55, 1.0), 1.3],
+	# Under a lintel or hatch: hips low, the head and shoulders tipped through.
+	&"duck": [1.25, 1.0, Vector3(0.48, 0.5, 0.72), 1.4],
+	# Over a hideout: the chest low and flat, the claws on the lid.
+	&"check": [1.3, 1.15, Vector3(0.5, 0.62, 0.88), 0.8],
 }
 
 static var _skin: ShaderMaterial
@@ -61,6 +72,11 @@ var _elbows: Array[Node3D] = []
 var _wrists: Array[Node3D] = []
 var _fingers: Array[Node3D] = []
 
+## Plain graphics (Store's Detailed off): fewer rings per tube and half the
+## teeth, so the body costs about 8k triangles instead of 40k. The relief
+## stays in the shader, so it still reads as sinew from a distance.
+var detailed := true
+
 var _time := 0.0
 var _phase := 0.0
 var _open := 0.0
@@ -95,6 +111,35 @@ static func claw_material() -> StandardMaterial3D:
 
 
 func _init() -> void:
+	detailed = Store.settings.detailed
+	_build()
+
+
+## Swaps the meshes when the detail setting changes mid-session.
+func _ready() -> void:
+	if detailed != Store.settings.detailed:
+		detailed = Store.settings.detailed
+		_rebuild()
+
+
+func _rebuild() -> void:
+	for child in get_children():
+		child.queue_free()
+	_hips = Node3D.new()
+	_spine = Node3D.new()
+	_chest = Node3D.new()
+	_neck = Node3D.new()
+	_head = Node3D.new()
+	_jaws = []
+	_teeth = []
+	_drool = []
+	_legs = []
+	_knees = []
+	_ankles = []
+	_arms = []
+	_elbows = []
+	_wrists = []
+	_fingers = []
 	_build()
 
 
@@ -196,7 +241,7 @@ func _make_teeth(side: float) -> MultiMeshInstance3D:
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.mesh = tooth
-	many.instance_count = 30
+	many.instance_count = TEETH if detailed else TEETH / 2
 	var shown := MultiMeshInstance3D.new()
 	shown.multimesh = many
 	shown.layers = HouseBuilder.MOVING_LAYER
@@ -210,9 +255,10 @@ func _place_teeth(shown: MultiMeshInstance3D, open: float) -> void:
 	shown.visible = grow > 0.0
 	if not shown.visible:
 		return
-	for i in 30:
-		var inner := i >= 18
-		var place := float(i - 18) / 12.0 if inner else float(i) / 18.0
+	var count: int = shown.multimesh.instance_count
+	for i in count:
+		var inner := i >= count * 3 / 5
+		var place := float(i - count * 3 / 5) / float(count - count * 3 / 5) if inner else float(i) / float(count * 3 / 5)
 		var tilt := lerpf(0.2, 0.86, place) * PI
 		var edge := _head_point(Vector3(0.0, cos(tilt), sin(tilt)))
 		var ragged := 0.7 + 0.6 * absf(sin(i * 12.9898) * 43.7 - floorf(sin(i * 12.9898) * 43.7))
@@ -297,6 +343,12 @@ func animate(delta: float) -> void:
 			var reach := step + PI * 0.5
 			wrist.z += sin(reach) * 0.38 * _walking
 			wrist.y += maxf(0.0, cos(reach)) * 0.22 * _walking
+		elif stance == &"climb":
+			# Hand over hand: one arm reaches high as the other pulls down,
+			# each at its own half-pace so the hold never slips.
+			var climb := _phase * 0.5 + PI * i
+			wrist.y += maxf(0.0, sin(climb)) * 0.75 - 0.35
+			wrist.z -= 0.15 + 0.2 * sin(climb)
 		else:
 			# The arms hang and drag behind the stride, claws in the balls.
 			wrist.z -= sin(step) * 0.18 * _walking
@@ -403,59 +455,62 @@ func _part(id: StringName, parent: Node3D) -> MeshInstance3D:
 	return part
 
 
-static func _mesh(id: StringName) -> Mesh:
-	if not _meshes.has(id):
-		_meshes[id] = _make(id)
-	return _meshes[id]
+## Meshes are cached per detail level, so turning Detailed off rebuilds a
+## cheaper body instead of reusing the expensive one.
+static func _mesh(id: StringName, detailed := true) -> Mesh:
+	var key := StringName("%s/%s" % [id, "hi" if detailed else "lo"])
+	if not _meshes.has(key):
+		_meshes[key] = _make(id, detailed)
+	return _meshes[key]
 
 
-static func _make(id: StringName) -> Mesh:
+static func _make(id: StringName, detailed := true) -> Mesh:
 	match id:
 		&"torso":
 			return _tube(PackedVector3Array([Vector3(0, -0.16, 0.0), Vector3(0, -0.1, 0), Vector3(0, 0.0, 0), Vector3(0, 0.1, 0.01), Vector3(0, 0.2, 0.02),
 				Vector3(0, 0.3, 0.03), Vector3(0, 0.42, 0.03), Vector3(0, 0.53, 0.02), Vector3(0, 0.62, 0.0), Vector3(0, 0.7, 0.0)]),
 				PackedVector2Array([Vector2(0.03, 0.03), Vector2(0.13, 0.09), Vector2(0.15, 0.1), Vector2(0.11, 0.08), Vector2(0.085, 0.07),
-				Vector2(0.15, 0.11), Vector2(0.17, 0.125), Vector2(0.16, 0.11), Vector2(0.12, 0.085), Vector2(0.05, 0.05)]), &"ribs")
+				Vector2(0.15, 0.11), Vector2(0.17, 0.125), Vector2(0.16, 0.11), Vector2(0.12, 0.085), Vector2(0.05, 0.05)]), &"ribs", Vector3.RIGHT, Vector2.ZERO, detailed)
 		&"yoke":
 			# Collarbones and the bony knobs of the shoulders.
 			return _tube(PackedVector3Array([Vector3(-SHOULDER - 0.06, -0.05, -0.01), Vector3(-SHOULDER, -0.02, 0.0), Vector3(-0.18, 0.03, 0.04),
 				Vector3(0, 0.05, 0.05), Vector3(0.18, 0.03, 0.04), Vector3(SHOULDER, -0.02, 0.0), Vector3(SHOULDER + 0.06, -0.05, -0.01)]),
 				PackedVector2Array([Vector2(0.01, 0.01), Vector2(0.062, 0.062), Vector2(0.04, 0.05), Vector2(0.05, 0.06), Vector2(0.04, 0.05),
-				Vector2(0.062, 0.062), Vector2(0.01, 0.01)]), &"plain", Vector3.UP)
+				Vector2(0.062, 0.062), Vector2(0.01, 0.01)]), &"plain", Vector3.UP, Vector2.ZERO, detailed)
 		&"neck":
 			return _tube(PackedVector3Array([Vector3(0, -0.06, -0.01), Vector3(0, 0.04, 0), Vector3(0, 0.14, 0.01), Vector3(0, 0.24, 0.02), Vector3(0, 0.33, 0.03)]),
-				PackedVector2Array([Vector2(0.085, 0.07), Vector2(0.058, 0.052), Vector2(0.05, 0.047), Vector2(0.052, 0.05), Vector2(0.06, 0.06)]), &"tendons")
+				PackedVector2Array([Vector2(0.085, 0.07), Vector2(0.058, 0.052), Vector2(0.05, 0.047), Vector2(0.052, 0.05), Vector2(0.06, 0.06)]), &"tendons", Vector3.RIGHT, Vector2.ZERO, detailed)
 		&"thigh":
-			return _limb(THIGH, [0.08, 0.07, 0.052, 0.038, 0.046], Vector2(0.0, 0.0))
+			return _limb(THIGH, [0.08, 0.07, 0.052, 0.038, 0.046], Vector2(0.0, 0.0), detailed)
 		&"shin":
-			return _limb(SHIN, [0.046, 0.042, 0.03, 0.022, 0.028], Vector2(0.0, 0.5))
+			return _limb(SHIN, [0.046, 0.042, 0.03, 0.022, 0.028], Vector2(0.0, 0.5), detailed)
 		&"upper_arm":
-			return _limb(UPPER_ARM, [0.052, 0.042, 0.031, 0.026, 0.034], Vector2(0.0, 0.0))
+			return _limb(UPPER_ARM, [0.052, 0.042, 0.031, 0.026, 0.034], Vector2(0.0, 0.0), detailed)
 		&"forearm":
-			return _limb(FOREARM, [0.034, 0.031, 0.024, 0.017, 0.021], Vector2(0.05, 0.45))
+			return _limb(FOREARM, [0.034, 0.031, 0.024, 0.017, 0.021], Vector2(0.05, 0.45), detailed)
 		&"palm":
 			return _tube(PackedVector3Array([Vector3(0, 0.02, 0), Vector3(0, -0.02, 0), Vector3(0, -0.07, 0.004), Vector3(0, -0.11, 0.004), Vector3(0, -0.125, 0)]),
-				PackedVector2Array([Vector2(0.014, 0.014), Vector2(0.026, 0.018), Vector2(0.045, 0.017), Vector2(0.048, 0.016), Vector2(0.03, 0.012)]), &"plain", Vector3.RIGHT, Vector2(0.55, 0.8))
+				PackedVector2Array([Vector2(0.014, 0.014), Vector2(0.026, 0.018), Vector2(0.045, 0.017), Vector2(0.048, 0.016), Vector2(0.03, 0.012)]), &"plain", Vector3.RIGHT, Vector2(0.55, 0.8), detailed)
 		&"finger":
 			return _tube(PackedVector3Array([Vector3(0, 0.01, 0), Vector3(0, -0.03, 0.002), Vector3(0, -0.065, 0.0), Vector3(0, -0.1, 0.002), Vector3(0, -0.13, 0), Vector3(0, -0.14, 0)]),
-				PackedVector2Array([Vector2(0.012, 0.012), Vector2(0.0105, 0.0105), Vector2(0.0125, 0.0125), Vector2(0.009, 0.009), Vector2(0.0105, 0.0105), Vector2(0.006, 0.006)]), &"plain", Vector3.RIGHT, Vector2(0.8, 0.9))
+				PackedVector2Array([Vector2(0.012, 0.012), Vector2(0.0105, 0.0105), Vector2(0.0125, 0.0125), Vector2(0.009, 0.009), Vector2(0.0105, 0.0105), Vector2(0.006, 0.006)]), &"plain", Vector3.RIGHT, Vector2(0.8, 0.9), detailed)
 		&"claw":
 			var hook := _tube(PackedVector3Array([Vector3(0, 0.012, -0.004), Vector3(0, -0.04, 0.0), Vector3(0, -0.1, 0.012), Vector3(0, -0.15, 0.036), Vector3(0, -0.18, 0.07), Vector3(0, -0.19, 0.1)]),
-				PackedVector2Array([Vector2(0.011, 0.013), Vector2(0.009, 0.012), Vector2(0.007, 0.009), Vector2(0.005, 0.006), Vector2(0.0025, 0.003), Vector2(0.0004, 0.0004)]))
+				PackedVector2Array([Vector2(0.011, 0.013), Vector2(0.009, 0.012), Vector2(0.007, 0.009), Vector2(0.005, 0.006), Vector2(0.0025, 0.003), Vector2(0.0004, 0.0004)]), &"plain", Vector3.RIGHT, Vector2.ZERO, detailed)
 			hook.surface_set_material(0, claw_material())
 			return hook
 		&"foot":
 			return _tube(PackedVector3Array([Vector3(0, 0.03, -0.02), Vector3(0, -0.03, -0.07), Vector3(0, -0.07, 0.02), Vector3(0, -0.085, 0.14), Vector3(0, -0.09, 0.26), Vector3(0, -0.095, 0.33)]),
-				PackedVector2Array([Vector2(0.03, 0.03), Vector2(0.045, 0.04), Vector2(0.05, 0.03), Vector2(0.055, 0.022), Vector2(0.05, 0.016), Vector2(0.012, 0.008)]), &"plain", Vector3.RIGHT, Vector2(0.7, 0.9))
+				PackedVector2Array([Vector2(0.03, 0.03), Vector2(0.045, 0.04), Vector2(0.05, 0.03), Vector2(0.055, 0.022), Vector2(0.05, 0.016), Vector2(0.012, 0.008)]), &"plain", Vector3.RIGHT, Vector2(0.7, 0.9), detailed)
 		&"head_left":
-			return _head_half(-1.0)
+			return _head_half(-1.0, detailed)
 		_:
-			return _head_half(1.0)
+			return _head_half(1.0, detailed)
 
 
 ## A straight limb with knobbly joints at each end, hanging from its top.
 ## `grime` is how dirty it gets from top to bottom (0 to 1).
-static func _limb(length: float, widths: Array, grime: Vector2) -> Mesh:
+static func _limb(length: float, widths: Array, grime: Vector2, detailed := true) -> Mesh:
 	var top: float = widths[0]
 	var points := PackedVector3Array([Vector3(0, top * 1.4, 0), Vector3(0, top * 1.2, 0), Vector3(0, top * 0.7, 0)])
 	var radii := PackedVector2Array([Vector2(0.002, 0.002), Vector2(top, top) * 0.6, Vector2(top, top) * 0.95])
@@ -466,14 +521,17 @@ static func _limb(length: float, widths: Array, grime: Vector2) -> Mesh:
 	var end: float = widths[-1]
 	points.append_array([Vector3(0, -length - end * 0.8, 0), Vector3(0, -length - end * 1.3, 0)])
 	radii.append_array([Vector2(end, end) * 0.8, Vector2(0.002, 0.002)])
-	return _tube(points, radii, &"sinew", Vector3.RIGHT, grime)
+	return _tube(points, radii, &"sinew", Vector3.RIGHT, grime, detailed)
 
 
 ## Sweeps an oval along a curve. Radii are (across, front to back).
 ## `relief`: &"plain", &"ribs" (torso), &"tendons" (neck) or &"sinew" (limbs).
-static func _tube(points: PackedVector3Array, radii: PackedVector2Array, relief := &"plain", hint := Vector3.RIGHT, grime := Vector2.ZERO) -> ArrayMesh:
-	const AROUND := 24
-	var between := 22 if relief == &"ribs" else 8
+## On plain graphics: fewer sides and rings, and the relief left to the shader.
+static func _tube(points: PackedVector3Array, radii: PackedVector2Array, relief := &"plain", hint := Vector3.RIGHT, grime := Vector2.ZERO, detailed := true) -> ArrayMesh:
+	var around := 24 if detailed else 10
+	var between := (22 if relief == &"ribs" else 8) if detailed else (6 if relief == &"ribs" else 3)
+	if not detailed:
+		relief = &"plain"
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings := (points.size() - 1) * between + 1
@@ -493,8 +551,8 @@ static func _tube(points: PackedVector3Array, radii: PackedVector2Array, relief 
 			front = -front
 		var fraction := float(ring) / (rings - 1)
 		surface.set_color(Color(0, 0, lerpf(grime.x, grime.y, fraction)))
-		for step in AROUND:
-			var angle := TAU * step / AROUND
+		for step in around:
+			var angle := TAU * step / around
 			var swell := 1.0
 			if relief == &"ribs":
 				if centre.y > 0.2 and centre.y < 0.6:
@@ -517,14 +575,14 @@ static func _tube(points: PackedVector3Array, radii: PackedVector2Array, relief 
 				swell += 0.07 * pow(absf(sin(angle * 2.0 + centre.y * 1.5)), 6.0) + 0.05 * pow(maxf(0.0, sin(angle)), 12.0)
 			surface.add_vertex(centre + across * cos(angle) * radius.x * swell + front * sin(angle) * radius.y * swell)
 	for ring in rings - 1:
-		for step in AROUND:
-			var a := ring * AROUND + step
-			var b := ring * AROUND + (step + 1) % AROUND
-			for index: int in [a, b, a + AROUND, b, b + AROUND, a + AROUND]:
+		for step in around:
+			var a := ring * around + step
+			var b := ring * around + (step + 1) % around
+			for index: int in [a, b, a + around, b, b + around, a + around]:
 				surface.add_index(index)
 	surface.generate_normals()
 	surface.set_material(skin())
-	return _facing_out(surface.commit(), AROUND)
+	return _facing_out(surface.commit(), around)
 
 
 ## Normals must point away from the middle, whichever way the curve ran.
@@ -567,38 +625,38 @@ static func _head_point(d: Vector3) -> Vector3:
 
 
 ## One half of the head: the outer shell, and the wet cut face of the slit.
-static func _head_half(side: float) -> Mesh:
-	const DOWN := 44
-	const AROUND := 30
-	const DEEP := 10
+static func _head_half(side: float, detailed := true) -> Mesh:
+	var down := 18 if not detailed else 44
+	var around := 14 if not detailed else 30
+	var deep := 5 if not detailed else 10
 	var mesh := ArrayMesh.new()
 	# The shell: from the front edge of the slit, round the side, to the back edge.
 	var points := PackedVector3Array()
 	var colors := PackedColorArray()
-	for j in DOWN + 1:
-		var tilt := PI * clampf(float(j) / DOWN, 0.002, 0.998)
-		for k in AROUND + 1:
-			var turn := PI * k / AROUND
+	for j in down + 1:
+		var tilt := PI * clampf(float(j) / down, 0.002, 0.998)
+		for k in around + 1:
+			var turn := PI * k / around
 			var d := Vector3(sin(tilt) * sin(turn), cos(tilt), sin(tilt) * cos(turn))
 			var p := _head_point(d)
 			points.append(Vector3(p.x * side, p.y, p.z))
 			var lip := exp(-d.x * d.x * 250.0) * smoothstep(0.0, 0.3, d.z)
 			colors.append(Color(lip * 0.12, 0, 0))
-	_add_grid(mesh, points, colors, AROUND + 1, Vector3(side, 0, 0), DOWN / 2 * (AROUND + 1) + AROUND / 2)
+	_add_grid(mesh, points, colors, around + 1, Vector3(side, 0, 0), down / 2 * (around + 1) + around / 2)
 	# The cut face: dished into this half, dark and wet, seen when it opens.
 	points = PackedVector3Array()
 	colors = PackedColorArray()
-	for j in DOWN + 1:
-		var tilt := PI * clampf(float(j) / DOWN, 0.002, 0.998)
+	for j in down + 1:
+		var tilt := PI * clampf(float(j) / down, 0.002, 0.998)
 		var ahead := _head_point(Vector3(0, cos(tilt), sin(tilt)))
 		var behind := _head_point(Vector3(0, cos(tilt), -sin(tilt)))
-		for k in DEEP + 1:
-			var t := float(k) / DEEP
+		for k in deep + 1:
+			var t := float(k) / deep
 			var p := ahead.lerp(behind, t)
 			p.x = side * 0.045 * sin(PI * t) * sin(tilt)
 			colors.append(Color(lerpf(0.45, 1.0, smoothstep(0.0, 0.3, t)), 0, 0))
 			points.append(p)
-	_add_grid(mesh, points, colors, DEEP + 1, Vector3(-side, 0, 0), DOWN / 2 * (DEEP + 1) + DEEP / 2)
+	_add_grid(mesh, points, colors, deep + 1, Vector3(-side, 0, 0), down / 2 * (deep + 1) + deep / 2)
 	return mesh
 
 

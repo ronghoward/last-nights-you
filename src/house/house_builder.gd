@@ -680,7 +680,25 @@ func _build_net(node: Node3D, batch: MeshBatch, body: StaticBody3D, wall: int, l
 		Vector3(r, h, WALL) if across else Vector3(WALL, h, r))
 	batch.at = Transform3D(Basis(Vector3.UP, HouseLayout.wall_yaw(wall)), HouseLayout.wall_point(wall, r / 2, 0.0))
 	for y: float in [0.78, h - 0.14]:
-		batch.add(&"cylinder", Transform3D(Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(0.2, r - 0.1, 0.2)), Vector3(0, y, 0.02)), look.other)
+		# The padded rail stops where a duct passes through the netting, or
+		# it pokes into the duct. Only the low rail (0.78) is near a duct.
+		var spans: Array = [[0.0, r]]
+		if y < 1.2:
+			for cut: Vector2 in _rail_cuts(wall, room):
+				var next_spans: Array = []
+				for span: Array in spans:
+					if cut.x > span[0] and cut.y < span[1]:
+						if cut.x > span[0] + 0.05:
+							next_spans.append([span[0], cut.x])
+						if cut.y < span[1] - 0.05:
+							next_spans.append([cut.y, span[1]])
+					else:
+						next_spans.append(span)
+				spans = next_spans
+		for span: Array in spans:
+			var length: float = span[1] - span[0]
+			if length > 0.1:
+				batch.add(&"cylinder", Transform3D(Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(0.2, length, 0.2)), Vector3((span[0] + span[1]) / 2.0, y, 0.02)), look.other)
 	batch.at = Transform3D.IDENTITY
 	# One net between two rooms is enough.
 	var next := Vector3i(HouseLayout.STEPS[wall].x, HouseLayout.STEPS[wall].y, 0)
@@ -696,6 +714,31 @@ func _build_net(node: Node3D, batch: MeshBatch, body: StaticBody3D, wall: int, l
 	net.layers = ALL_LAYERS
 	net.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.add_child(net)
+
+
+## Along-the-wall spans where a duct crosses this netting wall, so the padded
+## rail can stop short of them. A duct runs 2.5 to 5.5 along the wall it
+## passes through (see HouseLayout.vent_rect); a shaft stands at its corner.
+func _rail_cuts(wall: int, room: Vector3i) -> Array[Vector2]:
+	var found: Array[Vector2] = []
+	for vent: Dictionary in layout.vent_rooms.get(room, []):
+		if vent.stage > size:
+			continue
+		var rooms: Array = vent.rooms
+		var crosses: int = 0
+		if vent.kind == HouseLayout.VENT:
+			# The duct passes through `vent.wall` from one room to the next.
+			var duct_wall: int = vent.wall if room == rooms[0] else (vent.wall + 2) % 4
+			crosses = 1 if duct_wall == wall else 0
+		else:
+			# A shaft stands in a corner of this room; its column can meet the wall.
+			crosses = 1 if vent.wall == wall else 0
+		if crosses == 0:
+			continue
+		var a0 := 2.5 if vent.kind == HouseLayout.VENT else HouseLayout.vent_along(vent) - HouseLayout.VENT_SIZE / 2.0
+		var a1 := 5.5 if vent.kind == HouseLayout.VENT else HouseLayout.vent_along(vent) + HouseLayout.VENT_SIZE / 2.0
+		found.append(Vector2(a0, a1))
+	return found
 
 
 ## Pillars and lights repeating into the fog on every floor, with balls at the bottom.

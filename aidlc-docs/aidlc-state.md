@@ -59,24 +59,22 @@
 | 3 | Remove shotgun, deeper procedural audio, heights (raised deck rooms + climb), player animations, multiplayer-ready architecture | IN PROGRESS (audio + heights done; animations and multiplayer architecture next) |
 
 ## Current Status
-- **Next Step**: CR6 unit 3 (game: confetti lobby with Solo and Co-op pads, rules, save) - start with its Functional Design (stop for approval), then unit 4 (co-op). Ask the user first whether to do the small monster follow-ups (list below) before that.
+- **Next Step**: CR6 unit 3 (game: confetti lobby with Solo and Co-op pads, rules, save) - start with its Functional Design (stop for approval), then unit 4 (co-op). The monster follow-up batch is done and committed.
 
 ### Where we left off (2026-12-13)
 - **Branch**: `cr6-floors-coop` (checked out). `main` was fast-forwarded to it and pushed; both are on GitHub.
-- **Commits**: `9762c3b` unit 1 world (floors, vents, flashlight, pits); `949c4da` unit 2 monster (the Tall One); then an audit-only commit.
-- **Release**: v2.1.0 (Latest) at https://github.com/ronghoward/last-nights-you/releases/tag/v2.1.0, with `build/macos/LastNightsYou.zip` and `build/windows/LastNightsYou.exe`. The release notes call it the first version with the Tall One. `project.godot` version is 2.1.0.
+- **Commits**: `9762c3b` unit 1 world (floors, vents, flashlight, pits); `949c4da` unit 2 monster (the Tall One); then an audit-only commit; then the monster follow-up batch (poses, HD4 marks, own sounds, cut-off/ambush tuning, netting-duct fix, detail levels).
+- **Release**: v2.1.0 (Latest) at https://github.com/ronghoward/last-nights-you/releases/tag/v2.1.0, with `build/macos/LastNightsYou.zip` and `build/windows/LastNightsYou.exe`. The release notes call it the first version with the Tall One. `project.godot` version is 2.1.0. The follow-up batch is NOT in this release; a new release comes after unit 3 or 4, per the release rule.
 - **Never commit**: `claude-qwen4.sh` (modified) and `kill-ollama.sh` (untracked); the user did not write them into this workflow.
-- **Checks at release**: GUT 54/54 tests (722 asserts); boot check clean; exported Mac app boots; autopilot with the monster: seed 7 two nights won (caught once), seed 35 night 7 won from `from=7`, a full seed 35 week was at night 4 with every night escaped. Not checked by a person: how the monster looks and moves in play, its TTS voice, how scary the jumpscare is, the Windows build.
-- **Plans**: `construction/plans/world-code-generation-plan.md` (all done but step 22, the user's playtest), `construction/plans/monster-code-generation-plan.md` (open: step 2 part, step 11 full-week autopilot, step 13 playtest). Summaries: `construction/world/code/code-summary.md`, `construction/monster/code/code-summary.md`.
+- **Checks on the follow-up batch**: GUT 62/62 tests (893 asserts); boot check clean; autopilot seed=35 full week WON (7 nights survived, caught once, every night escaped, 13:40 total); seed=35 from=7 night won. Not checked by a person: how the new poses look and move in play.
+- **Plans**: `construction/plans/world-code-generation-plan.md` (all done but step 22, the user's playtest), `construction/plans/monster-code-generation-plan.md` (open: step 13 playtest), `construction/plans/monster-followups-code-generation-plan.md` (all done). Summaries: `construction/world/code/code-summary.md`, `construction/monster/code/code-summary.md`.
 
 ### Known gaps and follow-ups
-- Monster poses: climbing, dropping, ducking and the hideout check use its walk pose; no plain-graphics detail level for the body; it borrows existing sounds (no own claw scrape, breathing or joint cracks).
-- Hideout "checked before" finger marks (HD4) and lobby messages (MW4, unit 3) not done.
-- Where a duct passes through a netting wall, the wall's padded rail pokes into the duct.
-- Ambush and cut-off are simple (ambush at links used on 2+ nights; cut-off 8 m ahead of your facing).
+- Lobby messages (MW4, unit 3) not done.
+- The new poses and the monster's own sounds have not been seen or heard by a person yet (the closeup viewer has keys 6-9 for them).
 
 ### Handy tools
-- Monster viewer: `godot --path . res://tools/closeup.tscn` (drag to orbit, 1-5 poses, M mouth, F flashlight, L light, W walk, H head). Stills: `-- out=/path.jpg view=front|side|face|back`, `vent=out|in`, `night=monster|scare`.
+- Monster viewer: `godot --path . res://tools/closeup.tscn` (drag to orbit, 1-5 stances, 6 climb 7 drop 8 duck 9 check, M mouth, F flashlight, L light, W walk, H head). Stills: `-- out=/path.jpg view=front|side|face|back`, `vent=out|in`, `night=monster|scare`.
 - Autopilot: `godot --headless --path . res://tools/autopilot.tscn -- seed=35 nights=7` (also `from=N` to start at night N, `trace=1`). Nights play in real time (a week takes about 15-20 minutes); run one at a time.
 - Tests: `godot --headless --path . -s addons/gut/gut_cmdln.gd` (after adding a new `class_name` file, run `godot --headless --path . --import` first).
 - Release: `godot --headless --path . --export-release "macOS" build/macos/LastNightsYou.zip` and `"Windows" build/windows/LastNightsYou.exe`, then `gh release create`.
@@ -87,11 +85,11 @@
 - [x] Workflow Planning
 - [x] Application Design
 - [x] Units Generation (world, monster, game, co-op)
-- [ ] Functional Design - EXECUTE per unit (world done, monster done; game and co-op next)
+- [ ] Functional Design - EXECUTE per unit (world done, monster done and its follow-ups committed; game and co-op next)
 - [x] NFR Requirements (approved by user)
 - [x] NFR Design (AI-approved under user authorisation)
 - [ ] Infrastructure Design - SKIP (no servers)
-- [ ] Code Generation - EXECUTE per unit (branch cr6-floors-coop): world and monster done, committed, released v2.1.0; game and co-op to do
+- [ ] Code Generation - EXECUTE per unit (branch cr6-floors-coop): world and monster done, committed, released v2.1.0; monster follow-up batch committed; game and co-op to do
 - [ ] Build and Test - EXECUTE
 - **CR6 approval mode**: stop for explicit approval at each stage (no auto-approve)
 

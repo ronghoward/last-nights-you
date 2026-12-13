@@ -112,6 +112,8 @@ func _ready() -> void:
 	for piece in layout.hideouts(plan.size):
 		var hideout := Hideout.new()
 		hideout.setup(piece, HouseBuilder.LOOKS[layout.themes[HouseLayout.room_at(piece.pos)]])
+		# HD4: a hideout it has checked before shows fingers for the week.
+		hideout.checked = run.memory.was_checked(hideout.id)
 		add_child(hideout)
 		hideouts[hideout.id] = hideout
 	tall.setup(nav, layout, run.memory, run.gentle, run.seed_value * 31 + run.night)
@@ -120,6 +122,7 @@ func _ready() -> void:
 	lines.gentle = run.gentle
 	lines.used = run.memory.lines_used
 	tall.caught_player.connect(_on_caught_player)
+	tall.hideout_checking.connect(_on_hideout_checking)
 	player.noise_made.connect(func(kind: StringName, at: Vector3, loudness: float) -> void: tall.hear(0, kind, at, loudness))
 	if meta:
 		meta.night_started()
@@ -276,7 +279,8 @@ func _update_interaction(delta: float) -> void:
 		else:
 			_release(lost_key)
 	elif target is Hideout:
-		hud.prompt = "%s  Hide" % Controls.label(&"interact")
+		# HD4: a hideout it has checked before says so.
+		hud.prompt = "%s  Hide (it checked here before)" % Controls.label(&"interact") if target.checked else "%s  Hide" % Controls.label(&"interact")
 		if pressed:
 			_must_release = true
 			_enter_hideout(target)
@@ -372,6 +376,17 @@ func _leave_hideout() -> void:
 	player.position = inside.access
 	player.set_hidden(false)
 	inside = null
+
+
+## The Tall One is at a hideout's hole: it breathes there, and its fingers
+## stay on the rim for the week (HD2, HD4).
+func _on_hideout_checking(hideout_id: int) -> void:
+	var hideout: Hideout = hideouts.get(hideout_id)
+	if hideout == null:
+		return
+	hideout.checked = true
+	hideout.breathing = true
+	get_tree().create_timer(TallOne.CHECK_TIME + 1.0).timeout.connect(func() -> void: hideout.breathing = false)
 
 
 ## Fell into the pit: black for a moment, then awake at the start again. Keys stay found.

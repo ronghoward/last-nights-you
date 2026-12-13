@@ -588,3 +588,59 @@
 **Context**: Session continuity.
 
 ---
+
+## Session resumed
+**Timestamp**: 2026-12-12T15:10:00Z
+**User Input**: "where did we leave off?"
+**AI Response**: "Summarised state from aidlc-state.md and git: CR6 units 1-2 built, committed and released as v2.1.0 on cr6-floors-coop; units 3 (lobby) and 4 (co-op) not started; open monster follow-ups listed; asked whether to do them first."
+**Context**: Session continuity.
+
+---
+
+## Monster follow-ups - direction
+**Timestamp**: 2026-12-12T15:12:00Z
+**User Input**: "Do monster follow-ups then to CR6"
+**AI Response**: "Scoped the monster follow-ups (poses: climb, drop, duck, hideout-check; HD4 fingers and prompt; monster claw scrape, breathing and joint-crack sounds; duct-through-netting visual fix; ambush and cut-off tuning; monster plan steps 2 and 11) and prepared a plan for approval."
+**Context**: Construction, unit 2 monster follow-up batch before CR6 units 3 and 4. CR6 approval mode: stop for explicit approval at each stage.
+
+---
+
+## Monster follow-ups - scope approved
+**Timestamp**: 2026-12-12T15:20:00Z
+**User Input**: "Was an accident go with your recommendation"
+**AI Response**: "Building all six follow-ups (poses, HD4 fingers and prompt, monster's own sounds, netting-duct fix, ambush/cut-off tuning, plain-graphics detail level) with full test verification, then CR6 unit 3. Wrote the code-generation plan for approval."
+**Context**: Construction, unit 2 monster follow-up batch. CR6 approval mode: stop for explicit approval at each stage.
+
+---
+
+## Monster follow-ups - plan approved
+**Timestamp**: 2026-12-12T15:25:00Z
+**User Input**: "approve, go ahead"
+**AI Response**: "Plan monster-followups-code-generation-plan.md approved. Starting step 1: monster sounds in synth.gd."
+**Context**: Construction, unit 2 monster follow-ups, step 1 of 10.
+
+---
+
+## Monster follow-ups - steps 2-8 implemented
+**Timestamp**: 2026-12-13T09:45:00Z
+**User Input**: "Yes, please continue"
+**AI Response**: "Resumed the approved plan from step 2. Verified the uncommitted work already in the tree covers steps 2-7 (poses climb/drop/duck/check in tall_body.gd with the _animate mapping in tall_one.gd, HD4 checked-hideout marks in habit_memory/night/hideout with the prompt, CU/AM intercept and ambush tuning, the netting-duct rail fix, plain-graphics detail levels, closeup keys 6-9) and step 8 tests (tests/monster/test_tall_one.gd with 6 tests, memory save/damage tests in test_memory_lines.gd). Ran the full GUT suite: 62/62 passing. Boot check clean. Started the verification autopilots (seed=35 full week, and seed=35 from=7 smoke) in the background."
+**Context**: Construction, unit 2 monster follow-ups, steps 2-8 done; step 9 verification in progress.
+
+---
+
+## Monster follow-ups - step 9 verification
+**Timestamp**: 2026-12-13T10:05:00Z
+**User Input**: (none; step 9 of the approved plan)
+**AI Response**: "Verification: GUT 62/62 tests, 893 asserts, all passing (includes the new test_tall_one.gd pose/cut-off/ambush/HD4 tests and the checked-mark save tests in test_memory_lines.gd). Boot check clean. Autopilot seed=35 full week: WON, 7 nights survived, caught once, every night escaped, 13:40 total, median frame 1.73 ms. Seed=35 from=7: night 7 escaped, won."
+**Context**: Construction, unit 2 monster follow-ups, step 9 done.
+
+---
+
+## Monster follow-ups - step 10 docs
+**Timestamp**: 2026-12-13T10:10:00Z
+**User Input**: (none; step 10 of the approved plan)
+**AI Response**: "Updated monster/code/code-summary.md (new stances, detail levels, own sounds, HD4 marks, CU/AM tuning, netting-duct fix, new tests, suite totals), aidlc-state.md (follow-up batch done, next step CR6 unit 3, closeup keys 6-9 noted), and this audit log. Committing the batch on cr6-floors-coop."
+**Context**: Construction, unit 2 monster follow-ups, step 10.
+
+---

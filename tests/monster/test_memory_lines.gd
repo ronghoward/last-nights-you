@@ -77,3 +77,29 @@ func test_gentle_sleep_leaves_out_the_cruel_lines() -> void:
 		for line: Array in LineBook.LINES:
 			if line[3]:
 				assert_ne(text, line[2])
+
+
+func test_checked_hideouts_survive_the_save_and_stay_marked() -> void:
+	var memory := HabitMemory.new()
+	memory.mark_checked(7)
+	memory.mark_checked(-1)
+	assert_false(memory.was_checked(-1), "no hideout has id -1")
+	assert_true(memory.was_checked(7))
+	# As the store saves it: dictionary to bytes and back (M4).
+	var back := HabitMemory.decode(bytes_to_var(var_to_bytes(memory.encode())))
+	assert_true(back.was_checked(7), "the mark rides along the save (HD4)")
+	assert_false(back.was_checked(8))
+
+
+func test_a_damaged_checked_list_is_forgotten_not_fatal() -> void:
+	for junk: Variant in [null, 3, "x", [{"a": 1}], [-1], ["7"], [{}] + [1.0]]:
+		assert_not_null(HabitMemory.decode(junk), "never an error")
+	# A memory whose "checked" list holds junk keeps the rest of itself.
+	var good := {
+		"heat": [], "hideouts": [], "checked": [7, "junk", -3, {}], "links": [], "jumps": [],
+		"keys": [], "escapes": [], "falls": 0, "flashlight": 0.5, "floor": 1, "nights": 2,
+	}
+	var back := HabitMemory.decode(good)
+	assert_true(back.was_checked(7), "the valid id survives")
+	assert_false(back.was_checked(-3), "junk ids are skipped, not stored")
+	assert_eq(back.nights_learned, 2, "the rest of the memory survives")

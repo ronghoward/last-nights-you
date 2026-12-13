@@ -12,6 +12,9 @@ const MAX_ENTRIES := 400
 var room_heat: Dictionary[Vector3i, float] = {}
 ## Hideout id -> nights it was used.
 var hideouts_used: Dictionary[int, int] = {}
+## Hideout ids the Tall One has checked this week (HD4): fingers stay until
+## the week ends.
+var checked: Dictionary[int, bool] = {}
 ## Link or vent id -> nights it was used.
 var links_used: Dictionary[int, int] = {}
 var jump_spots: Dictionary[Vector3i, int] = {}
@@ -83,10 +86,22 @@ func favourite_links() -> Array[int]:
 	return found
 
 
+## The Tall One has checked this hideout (HD4): the fingers stay for the week.
+func mark_checked(id: int) -> void:
+	if id >= 0:
+		checked[id] = true
+
+
+## Has it checked this hideout before?
+func was_checked(id: int) -> bool:
+	return checked.has(id)
+
+
 func encode() -> Dictionary:
 	return {
 		"heat": room_heat.keys().map(func(r: Vector3i) -> Array: return [r.x, r.y, r.z, room_heat[r]]),
 		"hideouts": hideouts_used.keys().map(func(id: int) -> Array: return [id, hideouts_used[id]]),
+		"checked": checked.keys().map(func(id: int) -> int: return id),
 		"links": links_used.keys().map(func(id: int) -> Array: return [id, links_used[id]]),
 		"jumps": jump_spots.keys().map(func(r: Vector3i) -> Array: return [r.x, r.y, r.z, jump_spots[r]]),
 		"keys": key_rooms.keys().map(func(r: Vector3i) -> Array: return [r.x, r.y, r.z]),
@@ -128,6 +143,15 @@ static func decode(data: Variant) -> HabitMemory:
 		if not (pair is Array and pair.size() == 2 and pair[0] is int and pair[1] is int):
 			return fresh
 		memory.hideouts_used[pair[0]] = pair[1]
+	# A save without "checked" keeps no marks; a damaged list is forgotten,
+	# not refused (M4). Hideout ids run up to (MAX^3)*4+3, so only int-ness
+	# and non-negativity are checked, and the list is capped.
+	var checked_list: Variant = d.get("checked", [])
+	if checked_list is Array and (checked_list as Array).size() <= MAX_ENTRIES:
+		for id: Variant in checked_list:
+			if not (id is int and (id as int) >= 0):
+				continue
+			memory.checked[int(id)] = true
 	for pair: Variant in d.links:
 		if not (pair is Array and pair.size() == 2 and pair[0] is int and pair[1] is int):
 			return fresh

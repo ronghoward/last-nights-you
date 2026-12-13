@@ -5,6 +5,9 @@ extends Node3D
 ## (monster rules SP, H, V, C, HD, VM). Its mind is MonsterBrain; its body TallBody.
 
 signal caught_player(player_id: int)
+## It has opened a hideout's lid and is breathing at the hole (HD2): the hideout
+## shows it, and the fingers stay for the week (HD4).
+signal hideout_checking(hideout_id: int)
 
 const ARRIVE := 20.0
 const GENTLE_ARRIVE := 35.0
@@ -49,7 +52,14 @@ var _check_time := 0.0
 var _last_check := -CHECK_EVERY
 var _checked: Dictionary[int, bool] = {}
 var _crawling := false
+var _dropping := false
+var _landing := false
+var _landing_for := 0.0
+var _checking_spot := Vector3.INF
 var _step_sound := 0.0
+var _scrape_sound := 0.0
+var _breath: AudioStreamPlayer3D
+var _crack_at := -1.0
 
 
 func setup(new_nav: NavGraph, new_layout: HouseLayout, new_memory: HabitMemory, is_gentle: bool, seed_value: int) -> void:
@@ -106,6 +116,7 @@ func _physics_process(delta: float) -> void:
 	_act(delta)
 	_check_hideouts(delta)
 	_try_catch()
+	_sounds(delta)
 	_animate(delta)
 
 
@@ -210,21 +221,69 @@ func _roam_goal() -> Vector3:
 	return spot if spot != Vector3.INF else position
 
 
-## Ahead of its target, where it is likely heading (CU): 8 m along its facing.
+## Where it will cut the target off (CU): 6-12 m along the target's heading,
+## or at its next link, its key room or the Waking Door - whichever it can
+## reach by a route that does not pass through the target itself.
 func _intercept() -> Vector3:
 	var target: Dictionary = targets.get(brain.target_id, {})
 	if target.is_empty():
 		return Vector3.INF
+	var pos: Vector3 = target.pos
+	var spots: Array[Vector3] = []
 	var look := Vector3(sin(float(target.yaw) + PI), 0, cos(float(target.yaw) + PI))
-	return _free_point(target.pos + look * 8.0)
+	for ahead: float in [8.0, 6.0, 10.0, 12.0]:
+		var spot := _free_point(pos + look * ahead)
+		if spot != Vector3.INF:
+			spots.append(spot)
+	var link: Dictionary = nav.next_link(pos, pos + look * 12.0)
+	if not link.is_empty():
+		var top: Vector3 = link.b if (link.b as Vector3).y > pos.y else link.a
+		if nav.is_free(top):
+			spots.append(top)
+	for room: Vector3i in memory.key_rooms:
+		var centre := HouseLayout.room_centre(room)
+		var spot := _free_point(centre)
+		if spot != Vector3.INF:
+			spots.append(spot)
+	if layout.exit_room.z > HouseLayout.level_at(pos.y):
+		var door := _free_point(layout.exit_point())
+		if door != Vector3.INF:
+			spots.append(door)
+	# The closest that a route reaches without walking through the target.
+	var best := Vector3.INF
+	var best_cost := INF
+	for spot in spots:
+		var route := nav.path(position, spot)
+		if route.is_empty():
+			continue
+		var cost := nav.route_distance(position, spot)
+		var through := false
+		for point in route:
+			if (point as Vector3).distance_to(pos) < 1.5:
+				through = true
+				break
+		if not through and cost < best_cost:
+			best_cost = cost
+			best = spot
+	return best
 
 
-## The top of a link or vent you have used on two nights, if near (AM).
+## Where it will lie in wait (AM): the end of a link or vent you have used on
+## two or more nights, where the target is likely to come out or past.
 func _ambush_spot() -> Vector3:
+	var best := Vector3.INF
+	var best_cost := INF
 	for link in nav.links():
-		if int(link.id) in memory.favourite_links() and (link.b as Vector3).distance_to(position) < 25.0:
-			return link.b
-	return Vector3.INF
+		if int(link.id) not in memory.favourite_links():
+			continue
+		for end: Vector3 in [link.a as Vector3, link.b as Vector3]:
+			if end.distance_to(position) > 25.0 or not nav.is_free(end):
+				continue
+			var cost := nav.route_distance(position, end)
+			if cost < best_cost and cost < INF:
+				best_cost = cost
+				best = end
+	return best
 
 
 func _free_point(around: Vector3) -> Vector3:
@@ -242,6 +301,9 @@ func _on_state(before: MonsterBrain.State) -> void:
 		Sound.play_at(&"wake", head_position(), -4.0)
 	elif brain.state == MonsterBrain.State.CHASE and before != MonsterBrain.State.CUT_OFF:
 		Sound.play_at(&"caught", head_position(), -6.0)
+	# Sharp moves crack the joints: the start of a chase, a spring from an ambush.
+	if brain.state == MonsterBrain.State.CHASE and before in [MonsterBrain.State.STALK, MonsterBrain.State.AMBUSH, MonsterBrain.State.SEARCH]:
+		_crack_at = time + _rng.randf_range(0.05, 0.25)
 
 
 func _plan() -> void:
@@ -262,6 +324,7 @@ func _act(delta: float) -> void:
 	var moved := 0.0
 	var left := delta
 	_crawling = false
+	_dropping = false
 	while _step < _route.size() and speed > 0.0 and left > 0.0:
 		var next := _route[_step]
 		var to := next - position
@@ -271,6 +334,8 @@ func _act(delta: float) -> void:
 			_crawling = true
 		elif absf(to.y) > 0.3:
 			pace = DROP if to.y < -1.0 and _is_drop(next) else CLIMB
+			if to.y < -1.0 and _is_drop(next):
+				_dropping = true
 		var reach := pace * left
 		if Vector2(to.x, to.z).length() > 0.05:
 			yaw = lerp_angle(yaw, atan2(to.x, to.z), 1.0 - exp(-delta * 8.0))
@@ -301,6 +366,20 @@ func _act(delta: float) -> void:
 	if _step_sound <= 0.0 and moved > 0.0:
 		_step_sound = 1.4 if not _crawling else 0.7
 		Sound.play_at(&"vent_bang" if _crawling else &"wet_step", position, -10.0 if _crawling else -14.0)
+	# The claws drag and scrape where the floor is hard, between the footfalls.
+	if not _crawling and brain.state in [MonsterBrain.State.STALK, MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF]:
+		_scrape_sound -= moved
+		if _scrape_sound <= 0.0:
+			_scrape_sound = _rng.randf_range(0.9, 1.7)
+			Sound.play_at(&"claw_scrape", position, -16.0)
+	# It lands in a crouch when a drop leg ends, and its joints crack as it
+	# straightens out of the crouch.
+	if _dropping and _step >= _route.size() and moved > 0.0 and not _is_duct(position):
+		_dropping = false
+		_landing = true
+		_landing_for = 0.6
+		_crack_at = time + 0.5
+		Sound.play_at(&"land", position, -10.0)
 
 
 func _is_duct(at: Vector3) -> bool:
@@ -345,10 +424,14 @@ func _check_hideouts(delta: float) -> void:
 		var recent := not heard.is_empty() and time - float(heard.time) < HIDE_MEMORY and (heard.at as Vector3).distance_to(spot) < 2.0
 		var remembered := int(target.get("hideout_id", -1)) in memory.hideouts_used and not _checked.has(int(target.get("hideout_id", -1)))
 		if recent or remembered:
+			var hideout_id: int = int(target.get("hideout_id", -1))
 			_checking = id
 			_check_time = 0.0
 			_last_check = time
-			_checked[int(target.get("hideout_id", -1))] = true
+			_checked[hideout_id] = true
+			memory.mark_checked(hideout_id)
+			_checking_spot = spot
+			hideout_checking.emit(hideout_id)
 			Sound.play_at(&"rasp", spot, -6.0)
 			return
 
@@ -388,6 +471,26 @@ func _after_catch() -> void:
 	_routed_to = Vector3.INF
 
 
+## The Tall One's own sounds: a breath loop while it is out there, cracks on
+## its sharp moves, and the claw scrape as it walks a hard floor.
+func _sounds(delta: float) -> void:
+	if _breath == null:
+		_breath = Sound.loop_on(self, &"monster_breath", -60.0, 16.0)
+	var close := 0.0
+	for id: int in targets:
+		close = maxf(close, 1.0 - clampf((targets[id].pos as Vector3).distance_to(position) / 16.0, 0.0, 1.0))
+	_breath.volume_db = lerpf(-60.0, -8.0, close * close)
+	_breath.pitch_scale = lerpf(0.9, 1.35, clampf(brain.speed() / 4.8, 0.0, 1.0))
+	if _crack_at >= 0.0 and time >= _crack_at:
+		_crack_at = -1.0
+		Sound.play_at(&"joint_crack", head_position(), -8.0)
+	_scrape_sound = maxf(_scrape_sound, 0.0)
+	if _landing:
+		_landing_for -= delta
+		if _landing_for <= 0.0:
+			_landing = false
+
+
 func _animate(_delta: float) -> void:
 	rotation.y = yaw
 	var stance := &"stand"
@@ -401,8 +504,24 @@ func _animate(_delta: float) -> void:
 		MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF:
 			stance = &"run"
 			mouth = 0.4
+	# What the body is doing right now, over the state: through a duct on
+	# elbows and knees, up a ladder or net hand over hand, folded to drop
+	# through a gap, crouched low under a lintel, or over a hideout with the
+	# claws on the lid.
 	if _crawling:
 		stance = &"crawl"
+	elif _checking >= 0:
+		stance = &"check"
+		mouth = 0.16
+	elif _dropping:
+		stance = &"drop"
+		mouth = 0.3
+	elif _landing:
+		stance = &"duck"
+		mouth = 0.1
+	elif _on_link():
+		stance = &"climb"
+		mouth = 0.1
 	body.stance = stance
 	body.mouth = mouth
 	# Folded small to fit the ducts.
@@ -410,3 +529,16 @@ func _animate(_delta: float) -> void:
 	body.scale = body.scale.lerp(Vector3.ONE * fold, 0.15)
 	var target: Dictionary = targets.get(brain.target_id, {})
 	body.focus_point = target.eye if not target.is_empty() and brain.alert > 0.3 else Vector3.INF
+
+
+## Whether it is on a ladder or net right now: between the two ends of one,
+## off the floor and out of a duct.
+func _on_link() -> bool:
+	if _route.size() < 2 or _step < 1 or _step >= _route.size():
+		return false
+	var below := _route[_step - 1]
+	var ahead := _route[mini(_step, _route.size() - 1)]
+	if absf(ahead.y - below.y) < 1.0:
+		return false
+	var above := position.y - HouseLayout.floor_y(HouseLayout.level_at(position.y))
+	return above > 0.9 and above < HouseLayout.HEIGHT - 0.6 and not _is_duct(position) and _step < _route.size()

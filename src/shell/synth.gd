@@ -55,6 +55,9 @@ static func all() -> Dictionary[StringName, AudioStreamWAV]:
 	made[&"rung"] = _wav(_noise_hit(rng, 0.09, 45.0, 0.85, 0.45))
 	made[&"vent_bang"] = _wav(_sheet_metal(rng, 0.7, [143.0, 311.0, 587.0, 911.0], 0.55))
 	made[&"grate"] = _wav(_sheet_metal(rng, 0.45, [420.0, 1130.0, 1870.0], 0.35))
+	made[&"claw_scrape"] = _wav(_claw_scrape(rng), true)
+	made[&"monster_breath"] = _wav(_monster_breath(rng), true)
+	made[&"joint_crack"] = _wav(_joint_crack(rng))
 	return made
 
 
@@ -404,6 +407,62 @@ static func _soft_step(rng: RandomNumberGenerator) -> PackedFloat32Array:
 		var pad := low * exp(-30.0 * t) * 0.9
 		var squeal := sin(TAU * squeak * t * (1.0 + 0.2 * t)) * exp(-40.0 * absf(t - 0.05)) * 0.05
 		out[i] = (thud + pad + squeal) * minf(1.0, t * 500.0)
+	return out
+
+
+## Hooked nails dragged over a hard floor: a bright gritty scrape with a slow
+## drag under it, the knuckle-walk stride of something three metres tall.
+static func _claw_scrape(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var k_0_5 := _k(0.5)
+	var k_0_12 := _k(0.12)
+	var out := _buffer(1.2)
+	var low := 0.0
+	var drag := 0.0
+	var grit := 0.0
+	for i in out.size():
+		var t := float(i) / RATE
+		low += (rng.randf_range(-1.0, 1.0) * NOISE - low) * k_0_5
+		drag += (low - drag) * k_0_12
+		grit += (rng.randf_range(-1.0, 1.0) * NOISE - grit) * _k(0.8)
+		var swell := pow(maxf(0.0, sin(TAU * t / 1.2)), 1.3)
+		# A ring where the nail catches and lets go.
+		var catch := sin(TAU * rng.randf_range(2400.0, 3400.0) * t) * exp(-40.0 * t) * 0.15 * swell
+		out[i] = (drag * 1.6 + (low - drag) * 0.8 + grit * 0.3) * swell * 0.8 + catch
+	return out
+
+
+## The Tall One breathing: deep, wet, slow - twice the depth of the player's
+## breath, with a rattle in the chest on the way in.
+static func _monster_breath(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var k_0_18 := _k(0.18)
+	var k_0_06 := _k(0.06)
+	var out := _buffer(4.8)
+	var low := 0.0
+	var chest := 0.0
+	for i in out.size():
+		var t := float(i) / RATE
+		low += (rng.randf_range(-1.0, 1.0) * NOISE - low) * k_0_18
+		chest += (low - chest) * k_0_06
+		var cycle := t / 2.4
+		var phase := fmod(cycle, 1.0)
+		var in_breath := pow(maxf(0.0, sin(TAU * phase)), 1.4)
+		var out_breath := 0.7 * pow(maxf(0.0, sin(TAU * phase + PI)), 2.0)
+		var rattle := (rng.randf_range(-1.0, 1.0) * NOISE - chest) * 0.4 * in_breath
+		out[i] = (low * (in_breath + out_breath) + rattle) * 1.5
+	return out
+
+
+## A dry snap: knuckles and tendons moving too fast, like a door hinge of bone.
+static func _joint_crack(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var out := _buffer(0.35)
+	for snap: float in [0.0, rng.randf_range(0.06, 0.12)]:
+		var start := int(snap * RATE)
+		var pitch := rng.randf_range(700.0, 1100.0)
+		for i in int(0.06 * RATE):
+			var t := float(i) / RATE
+			out[start + i] += (sin(TAU * pitch * t * (1.0 - 1.5 * t)) + 0.5 * sin(TAU * pitch * 2.3 * t)) \
+				* exp(-90.0 * t) * minf(1.0, i / (6.0 * RATE / TUNED_RATE)) * 0.7
+			out[start + i] += rng.randf_range(-0.4, 0.4) * exp(-220.0 * t)
 	return out
 
 
