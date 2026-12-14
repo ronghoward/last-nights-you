@@ -908,3 +908,11 @@
 **Context**: CR7, post-build fix (auto-approve mode). Open: 60 fps with Detailed fullscreen needs cheaper effects - user to decide.
 
 ---
+
+## CR7 - notes, release v2.3.0
+**Timestamp**: 2026-12-14T08:36:12Z
+**User Input**: "not now. Write your notes out so we can review this again later then commit changes and build a new release" / "and push to github"
+**AI Response**: Ball-pit optimisation deferred. Wrote `construction/title/performance-notes.md` (what shipped, measurements, cost breakdown, options not taken, how to re-measure) and pointed to it from aidlc-state.md. Release checks: GUT 139/139 (after the governor), coop_smoke host+guest PASS re-run after the frame-cap changes, autopilot night WON earlier in CR7. Bumped project.godot and export presets to 2.3.0; exported macOS zip (61 MB, bundle 2.3.0, signature valid, boots) and Windows exe (110 MB). Merged cr7-title-screen into main (fast-forward), tagged v2.3.0, pushed, published the GitHub release with both builds. Not committed: claude-qwen4.sh, claude-qwen4-omlx.sh, kill-ollama.sh.
+**Context**: CR7 release.
+
+---
