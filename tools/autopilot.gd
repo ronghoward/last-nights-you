@@ -1,5 +1,5 @@
 extends Node
-## Plays the real game from lobby to ending, for end-to-end checks. Not exported.
+## Plays the real game from title to ending, for end-to-end checks. Not exported.
 ## godot --headless --fixed-fps 60 res://tools/autopilot.tscn -- seed=3 nights=7 gentle=0 shots=/some/folder
 ## Exit code 0 when the requested nights were survived, 1 when not.
 
@@ -40,14 +40,12 @@ func _ready() -> void:
 	main = preload("res://src/shell/main.tscn").instantiate()
 	add_child(main)
 	await _wait(1.5)
-	await _shot("01_lobby")
-	# Settings from the lobby stand: stand at it and press Interact (L3).
-	main.lobby.player.place(Vector3(-3.2, 0, -2.0), 0.0)
-	await _wait(0.4)
-	await _tap_key(KEY_E)
+	await _shot("01_title")
+	# Settings from the title menu (T2).
+	_press("title-settings-button")
 	await _wait(0.5)
 	if main.find_child("settings-done-button", true, false) == null:
-		print("MISSING settings screen from the lobby stand")
+		print("MISSING settings screen from the title")
 		get_tree().quit(1)
 		return
 	await _shot("02_settings")

@@ -64,7 +64,7 @@ const LINES := [
 	["lobby_3", &"lobby", "Bring a friend. I'm hungry for two.", true],
 	["lobby_4", &"lobby", "You stopped playing last time while I was close.", false],
 	["lobby_5", &"lobby", "Ready when you are.", false],
-	["lobby_6", &"lobby", "The confetti is for you. Enjoy it.", false],
+	["lobby_6", &"lobby", "I like watching you choose.", false],
 	["seen_7", &"seen", "Tall enough to see over everything.", false],
 	["lost_6", &"lost", "I'll find you on floor {floor}.", false],
 	["heard_8", &"heard", "Footsteps in the {room} room.", false],

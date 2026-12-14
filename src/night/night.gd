@@ -776,7 +776,7 @@ func _finish() -> void:
 # --- Co-op (unit 4) -----------------------------------------------------------
 
 ## Network messages this night cares about. The lobby kinds (LOBBY_STATE, PAD,
-## NIGHT_START, MORNING, BYE) belong to Main and the lobby.
+## NIGHT_START, MORNING, BYE) belong to Main and the title screen.
 func _on_net_message(kind: int, fields: Array) -> void:
 	match kind:
 		Protocol.Kind.PLAYER_STATE:

@@ -1,11 +1,11 @@
 class_name CoopPanel
 extends Control
-## The Host/Join overlay opened from the Co-op pad (C1-C4). Main owns the
+## The Host/Join overlay opened from the title's Co-op button (C1-C4). Main owns the
 ## NetSession and decides what happens after a connection; the panel only drives
 ## the session and reports its state: Host shows the address and port to share
 ## (and the UPnP result, P3), Join connects to a typed address (C4), Cancel
-## backs out to the lobby (C2). A refused, unreachable or timed-out join is
-## reported, and Main returns the player to their own lobby (H3, H4, H6).
+## backs out to the title (C2). A refused, unreachable or timed-out join is
+## reported, and Main returns the player to the title (H3, H4, H6).
 
 ## The handshake completed on this machine (host: a guest was accepted; guest:
 ## WELCOME arrived). Main closes the panel and takes over from here.

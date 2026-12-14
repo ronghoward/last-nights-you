@@ -1,12 +1,12 @@
 class_name Main
 extends Node
-## Moves between the lobby, nights and mornings. Owns the run.
+## Moves between the title, nights and mornings. Owns the run.
 
 const CAUGHT_PAUSE := 2.6
 
 var run: RunState
 var night: Night
-var lobby: Lobby
+var title: TitleScreen
 var screen: Control
 ## Notices about the game itself, for the Tall One's lines (whole session).
 var meta := MetaWatcher.new()
@@ -45,7 +45,7 @@ func _ready() -> void:
 	_apply_settings()
 	add_child(meta)
 	get_window().size_changed.connect(_scale_rendering)
-	show_lobby()
+	show_title()
 
 
 func _process(delta: float) -> void:
@@ -61,36 +61,39 @@ func _process(delta: float) -> void:
 		_fps_worst = 0.0
 
 
-func show_lobby() -> void:
+func show_title() -> void:
 	_clear_night()
 	run = null
-	_build_lobby()
+	_build_title()
 	Sound.set_mood(&"title")
 
 
-func _build_lobby() -> void:
-	if lobby:
-		lobby.queue_free()
-		lobby = null
-	lobby = Lobby.new()
-	# Classify the save and gather the board's lines before the lobby builds
-	# itself: _ready runs inside add_child, and the stands and board read these.
-	Store.load_run()
-	lobby.old_version = Store.run_state == &"old_version"
-	lobby.messages = lobby_messages()
-	add_child(lobby)
-	lobby.solo_pressed.connect(_on_solo_pad)
-	lobby.coop_pressed.connect(_on_coop_pad)
-	lobby.settings_pressed.connect(open_settings)
-	lobby.quit_pressed.connect(_quit_from_lobby)
-	# C6: the host's both-on-pad countdown asks for the night (start_night sends
+func _build_title() -> void:
+	if title:
+		title.queue_free()
+		title = null
+	title = TitleScreen.new()
+	# Classify the save and gather the Tall One's lines before the title builds
+	# itself: _ready runs inside add_child, and the menu reads these (T2-T5).
+	title.can_continue = Store.load_run() != null
+	title.old_version = Store.run_state == &"old_version"
+	title.messages = title_messages()
+	add_child(title)
+	title.continue_pressed.connect(_on_continue)
+	title.new_week_pressed.connect(_on_new_week)
+	title.coop_pressed.connect(_on_coop)
+	title.settings_pressed.connect(open_settings)
+	title.quit_pressed.connect(_quit)
+	title.leave_coop_pressed.connect(_leave_coop)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# C6': the host's both-ready countdown asks for the night (start_night sends
 	# NIGHT_START and builds the night in HOST mode).
-	lobby.coop_start.connect(start_night)
+	title.coop_start.connect(start_night)
 	_lift_curtain()
 
 
-## Up to 3 lines from the Tall One for the lobby board (MW4, rule L6).
-func lobby_messages() -> Array[String]:
+## Up to 3 lines from the Tall One for the title screen (MW4, T5).
+func title_messages() -> Array[String]:
 	var lines: Array[String] = []
 	for id: StringName in meta.pending:
 		for line: Array in LineBook.LINES:
@@ -104,24 +107,27 @@ func lobby_messages() -> Array[String]:
 	return lines
 
 
-func _on_solo_pad() -> void:
-	if session != null and lobby != null and lobby.is_in_coop():
-		# The Solo pad is the way back to solo while co-op is open (C5).
-		_leave_coop()
-		return
+## Continue: the saved week goes on (P3). Without one, a new week begins.
+func _on_continue() -> void:
 	if session != null:
-		# A co-op session is pending (the panel is open, or joining); the Solo
-		# pad stands down until it is resolved.
-		if lobby:
-			lobby.say("Co-op is open")
 		return
-	# The saved week continues when there is one and it is not old or damaged (P3, P4).
 	var saved := Store.load_run()
 	if saved != null:
 		run = saved
 		start_night()
 	else:
 		new_week()
+
+
+## New Week (T3): a saved week is lost, so ask first.
+func _on_new_week() -> void:
+	if session != null:
+		return
+	if Store.load_run() == null:
+		new_week()
+		return
+	_open_overlay(Screens.confirm("Start a new week?\nYour current week will be lost.", "Start a new week",
+			func() -> void: new_week(), _close_overlay))
 
 
 func new_week(seed_value := -1) -> void:
@@ -131,13 +137,13 @@ func new_week(seed_value := -1) -> void:
 	start_night()
 
 
-## C1: standing on the Co-op pad opens the CoopPanel. A session already open
-## means the pad backs out (panel open) or ends the session (co-op lobby).
-func _on_coop_pad() -> void:
+## C1': the Co-op button opens the CoopPanel. A session already open means it
+## backs out (panel open) or ends the session (co-op room).
+func _on_coop() -> void:
 	if session != null:
 		if _coop_panel != null:
 			_on_coop_cancelled()
-		elif lobby != null and lobby.is_in_coop():
+		elif title != null and title.is_in_coop():
 			_leave_coop()
 		return
 	session = NetSession.new()
@@ -188,34 +194,34 @@ func _guest_run(welcome: Array) -> RunState:
 ## `connected`; the default keeps either call shape legal, and the is_in_coop
 ## guard takes it once.
 func _on_coop_connected(_peer_id := -1) -> void:
-	if session == null or lobby == null or lobby.is_in_coop():
+	if session == null or title == null or title.is_in_coop():
 		return  # the panel and the session signal both fire; take it once
 	_close_overlay()
 	_coop_panel = null
 	if session.role == NetSession.Role.HOST:
-		lobby.enter_coop(session, true)
+		title.enter_coop(session, true)
 	else:
 		run = _guest_run(session.welcome_data)
-		lobby.enter_coop(session, false)
+		title.enter_coop(session, false)
 
 
 ## C2: the player backed out of the panel - nothing was connected, or the
-## connection is shut down and both fall back to their own lobby.
+## connection is shut down and both fall back to their own title.
 func _on_coop_cancelled() -> void:
 	_close_overlay()
 	_coop_panel = null
 	_end_coop_session()
 
 
-## End the co-op session from the lobby (C5): both sides get the goodbye and
-## fall back to their own solo lobby.
+## End the co-op session from the co-op room (C5'): both sides get the goodbye
+## and fall back to their own solo menu.
 func _leave_coop() -> void:
 	if session:
 		session.close()  # BYE (D4)
 	_end_coop_session()
-	if lobby != null:
-		lobby.exit_coop()
-		lobby.say("Co-op closed")
+	if title != null:
+		title.exit_coop()
+		title.say("Co-op closed")
 
 
 func _end_coop_session() -> void:
@@ -243,34 +249,34 @@ func _on_session_left(_peer_id: int) -> void:
 		# untouched (it was never the host's week).
 		_end_coop_session()
 		_clear_night()
-		show_lobby()
-		_show(Screens.message("Connection lost", "Your friend left. You are back in your own lobby."))
+		show_title()
+		_show(Screens.message("Connection lost", "Your friend left. You are back in your own title."))
 		await get_tree().create_timer(4.0).timeout
 		_clear_screen()
 	else:
 		_end_coop_session()
-		if lobby != null:
-			if lobby.is_in_coop():
-				lobby.exit_coop()
-			lobby.say("Your friend left")
+		if title != null:
+			if title.is_in_coop():
+				title.exit_coop()
+			title.say("Your friend left")
 
 
 ## The connection could not be made, or the friend refused (H3, H4, H6): the
-## player is told why and is back in their own lobby.
+## player is told why and is back in their own title.
 func _on_session_failed(reason: String) -> void:
 	if session == null:
 		return
 	_end_coop_session()
 	_close_overlay()
 	_coop_panel = null
-	show_lobby()
+	show_title()
 	_show(Screens.message("Co-op", reason))
 	await get_tree().create_timer(4.0).timeout
 	_clear_screen()
 
 
 ## Network messages Main owns: the night start (C6), the morning (W4) and the
-## goodbye (D4). The lobby owns PLAYER_STATE, PAD and LOBBY_STATE; the night owns
+## goodbye (D4). The title owns PAD (ready) and LOBBY_STATE; the night owns
 ## PLAYER_STATE, MONSTER_STATE, ACTION, NOISE and EVENT.
 func _on_net_message(kind: int, fields: Array) -> void:
 	if session == null:
@@ -318,10 +324,10 @@ func _on_morning(fields: Array) -> void:
 
 
 ## The guest's week is the host's (S48): after the week ends, the guest goes
-## back to their own lobby - no new week of their own.
+## back to their own title - no new week of their own.
 func _guest_week_done() -> void:
 	_end_coop_session()
-	show_lobby()
+	show_title()
 
 
 func _is_coop_guest() -> bool:
@@ -332,7 +338,7 @@ func _is_coop_host() -> bool:
 	return session != null and session.role == NetSession.Role.HOST and session.state == NetSession.State.CONNECTED
 
 
-func _quit_from_lobby() -> void:
+func _quit() -> void:
 	get_tree().quit()
 
 
@@ -346,7 +352,7 @@ func start_night() -> void:
 		return
 	_clear_night()
 	_clear_screen()
-	_clear_lobby()
+	_clear_title()
 	night = Night.new()
 	night.process_mode = Node.PROCESS_MODE_PAUSABLE
 	night.add_to_group(&"sound_space")
@@ -365,7 +371,7 @@ func start_night() -> void:
 func _start_coop_night(new_mode: Night.Mode) -> void:
 	_clear_screen()
 	_clear_night()
-	_clear_lobby()
+	_clear_title()
 	night = Night.new()
 	night.process_mode = Node.PROCESS_MODE_PAUSABLE
 	night.add_to_group(&"sound_space")
@@ -406,11 +412,7 @@ func pause() -> void:
 				# Leaving a co-op night ends the session for both (D1-D3).
 				_end_coop_session()
 			_close_overlay()
-			show_lobby()}))
-	elif lobby != null:
-		get_tree().paused = true
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		_open_overlay(Screens.pause({"resume": unpause, "settings": open_settings, "quit": _quit_from_lobby, "quit_label": "Quit", "quit_note": ""}))
+			show_title()}))
 
 
 func unpause() -> void:
@@ -463,7 +465,7 @@ func _on_escaped(stats: NightStats) -> void:
 		_show(Screens.ending(true, run, "", {"insomnia": show_morning.bind(gained), "title": func() -> void:
 			Store.clear_run()
 			_end_coop_session()
-			show_lobby()}))
+			show_title()}))
 	else:
 		show_morning(gained)
 
@@ -494,7 +496,7 @@ func _on_caught(who: String, stats: NightStats) -> void:
 		Sound.set_mood(&"title")
 		_show(Screens.ending(false, run, who, {"start": new_week, "title": func() -> void:
 			_end_coop_session()
-			show_lobby()}))
+			show_title()}))
 
 
 func _apply_settings() -> void:
@@ -575,6 +577,7 @@ func _show(next: Control) -> void:
 	_clear_screen()
 	screen = next
 	_ui.add_child(screen)
+	_sync_title_menu()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	UiKit.focus_first(screen)
 	_lift_curtain()
@@ -585,6 +588,7 @@ func _clear_screen() -> void:
 	if screen:
 		screen.queue_free()
 		screen = null
+	_sync_title_menu()
 
 
 func _open_overlay(next: Control) -> void:
@@ -594,6 +598,7 @@ func _open_overlay(next: Control) -> void:
 	_ui.add_child(_overlay)
 	if screen:
 		screen.visible = false
+	_sync_title_menu()
 	UiKit.focus_first(_overlay)
 
 
@@ -601,9 +606,20 @@ func _close_overlay() -> void:
 	if _overlay:
 		_overlay.queue_free()
 		_overlay = null
+	_sync_title_menu()
 	if screen:
 		screen.visible = true
 		UiKit.focus_first(screen)
+
+
+## The title's own menu shows only when no screen or overlay is over it.
+func _sync_title_menu() -> void:
+	if title == null or title.menu == null or not is_instance_valid(title.menu):
+		return
+	var free := screen == null and _overlay == null
+	if free and not title.menu.visible:
+		title.focus()
+	title.menu.visible = free
 
 
 func _clear_night() -> void:
@@ -614,10 +630,10 @@ func _clear_night() -> void:
 		night = null
 
 
-func _clear_lobby() -> void:
-	if lobby:
-		lobby.queue_free()
-		lobby = null
+func _clear_title() -> void:
+	if title:
+		title.queue_free()
+		title = null
 
 
 func _drop_curtain(color: Color, seconds: float) -> void:

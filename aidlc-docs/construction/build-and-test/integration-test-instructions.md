@@ -30,7 +30,7 @@ by the two-process smoke test below.
 | MoveCheck rejects impossible guest moves | `tests/net/test_move_check.gd` |
 | Partner body driven by PLAYER_STATE, name tag, clock-reversal guard | `tests/house/test_partner.gd` |
 | Coop panel open/close, host and join flows | `tests/shell/test_coop_panel.gd` |
-| Lobby `coop_start` wiring starts the night | `tests/shell/test_lobby.gd` |
+| Title `coop_start` wiring and the Ready countdown (CR7) | `tests/shell/test_title.gd` |
 
 ## Two-process co-op smoke test (live handshake)
 
@@ -41,7 +41,7 @@ godot --headless --path . res://tools/coop_smoke.tscn -- role=host
 godot --headless --path . res://tools/coop_smoke.tscn -- role=guest address=127.0.0.1
 ```
 
-- **Expected**: both processes exit 0. The story played: join -> lobby -> night ->
+- **Expected**: both processes exit 0. The story played: join -> co-op room (both Ready) -> night ->
   shared keys -> Waking Door -> catch -> wake next to the host -> disconnect (host
   continues solo). Each side writes its story to `/tmp/coop_smoke_<role>.log`.
 - `--fixed-fps` must NOT be used: a fixed fps ticks headless game time ~30x ahead

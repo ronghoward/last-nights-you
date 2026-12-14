@@ -876,3 +876,19 @@
 **Context**: CONSTRUCTION / Build and Test, CR6. Next: merge cr6-floors-coop to main, tag v2.2.0, publish the GitHub release with the macOS zip and Windows exe.
 
 ---
+
+## CR7 - Requirements Analysis (new change request)
+**Timestamp**: 2026-12-14T07:06:27Z
+**User Input**: "I don't like the game lobby being 3d. It would be best to keep it simpler so that when we start the game we get the title screen a cool 3d scene in he background and a 2d menu to choose options."
+**AI Response**: Asked two questions in chat. Answers: approval mode "Auto-approve (Recommended)"; co-op start "Both press Ready (Recommended)". Wrote `inception/requirements/change-request-7.md` (T1-T7, C1'/C5'-C7'). Workflow plan: shell-only single unit; User Stories, Application Design, Units, Functional/NFR/Infrastructure Design skipped (an existing screen pattern - Screens/UiKit/Backdrop - is reused; no new business logic); Code Generation and Build and Test execute. Auto-approved per the user's choice.
+**Context**: CR7 INCEPTION - Requirements Analysis + Workflow Planning, auto-approved.
+
+---
+
+## CR7 - Code Generation + Build and Test (auto-approved)
+**Timestamp**: 2026-12-14T07:19:37Z
+**User Input**: (none; auto-approve chosen for CR7)
+**AI Response**: Plan `construction/plans/title-code-generation-plan.md` executed, steps 1-7 checked. New `TitleScreen` (Backdrop + 2D menu, co-op Ready room), main.gd rewired, lobby.gd/pad.gd/test_lobby.gd removed, test_title.gd added, autopilot and coop_smoke updated. Found and avoided: Hud.glitch() errors without a night (replaced by a title-local glitch). Verification: GUT 130/130 (1174 asserts); windowed title + settings screenshots look correct; coop_smoke host and guest both PASS/exit 0; autopilot seed=35 nights=1 WON. Exports not rebuilt (no release asked).
+**Context**: CR7 CONSTRUCTION - Code Generation and Build and Test complete.
+
+---

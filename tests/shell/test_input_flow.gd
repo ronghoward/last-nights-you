@@ -54,19 +54,22 @@ func _pad(button: JoyButton, down: bool) -> void:
 	Input.parse_input_event(event)
 
 
-## Start a week the way the game does now: stand on the Solo pad and let the
-## lobby's loop count it down (P1-P3). The pad's trigger must reach Main.
+## Start a week the way the game does now: Continue on the title when there
+## is a saved week, New Week otherwise (T2, P3).
 func _start_week() -> void:
-	main.lobby.player.place(main.lobby.solo.position, 0.0)
+	var go := main.find_child("title-continue-button", true, false) as Button
+	if go == null:
+		go = main.find_child("title-new-week-button", true, false) as Button
+	go.pressed.emit()
 	var frames := 0
 	while main.night == null and frames < 240:
 		await wait_physics_frames(1)
 		frames += 1
 
 
-func test_keyboard_from_lobby_to_walking() -> void:
+func test_keyboard_from_title_to_walking() -> void:
 	await _start_week()
-	assert_not_null(main.night, "the Solo pad starts a week")
+	assert_not_null(main.night, "the title starts a week")
 	var player := main.night.player
 	var start := player.position
 	_key(KEY_W, true)
@@ -110,7 +113,7 @@ func test_gamepad_changes_prompts() -> void:
 	assert_eq(Controls.label(&"interact"), "E")
 
 
-func test_quit_to_lobby_then_continue() -> void:
+func test_quit_to_title_then_continue() -> void:
 	await _start_week()
 	var seed_value := main.run.seed_value
 	await _tap(KEY_ESCAPE)
@@ -118,7 +121,7 @@ func test_quit_to_lobby_then_continue() -> void:
 	await wait_physics_frames(3)
 	assert_null(main.night)
 	assert_false(get_tree().paused)
-	assert_not_null(main.lobby, "back in the lobby")
+	assert_not_null(main.title, "back on the title")
 	await _start_week()
 	assert_eq(main.run.seed_value, seed_value)
 	assert_not_null(main.night)

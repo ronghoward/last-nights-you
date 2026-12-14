@@ -17,7 +17,7 @@ static func pause(actions: Dictionary) -> Control:
 	column.add_child(UiKit.button("pause-resume-button", "Resume", actions.resume))
 	column.add_child(UiKit.button("pause-settings-button", "Settings", actions.settings))
 	column.add_child(UiKit.button("pause-quit-button", String(actions.get("quit_label", "Save and quit")), actions.quit))
-	# The note only makes sense mid-night; the lobby's Quit leaves the game.
+	# The note only makes sense mid-night; the title's Quit leaves the game.
 	var note := String(actions.get("quit_note", "You will start this night again."))
 	if not note.is_empty():
 		column.add_child(UiKit.label(note, 17, UiKit.MUTED))

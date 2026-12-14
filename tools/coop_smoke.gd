@@ -1,6 +1,6 @@
 extends Node
 ## Two-instance co-op smoke test (G2, N6): two headless processes on localhost play
-## one night through join, the co-op lobby, a shared key, the partner body, a catch,
+## one night through join, the co-op room, a shared key, the partner body, a catch,
 ## waking next to the partner, and a disconnect. Run both, host first and wait
 ## for its "hosting on port" line before starting the guest (a refused join has
 ## no retry). No --fixed-fps: a fixed fps ticks headless scenes faster than real
@@ -11,7 +11,6 @@ extends Node
 ## Each exits 0 when its side of the story completes, 1 when it does not or stalls.
 
 const TOTAL_TIMEOUT := 150.0
-const PAD_POS := Vector3(2.2, 0, 2.6)  # the Co-op pad, where both dreamers stand
 
 var options := {"role": "host", "address": "127.0.0.1", "port": "24611", "seed": "4242"}
 var main: Main
@@ -116,25 +115,24 @@ func _run_host() -> void:
 	# A known week, so WELCOME and NIGHT_START carry the same seed to the guest.
 	main.run = RunState.begin(int(options.seed), false)
 	Store.save_run(main.run)
-	main._on_coop_pad()
+	main._on_coop()
 	main._coop_panel.host_button.pressed.emit()
 	_log("hosting on port %s" % options.port)
 	if not await _wait_for(func() -> bool:
 			return main.session != null and main.session.state == NetSession.State.CONNECTED \
-					and main.lobby != null and main.lobby.is_in_coop(), 60.0):
+					and main.title != null and main.title.is_in_coop(), 60.0):
 		_fail("the guest never joined")
 		return
 	_log("the guest joined")
-	# S46: the partner body in the lobby, from the guest's PLAYER_STATE.
-	if not await _wait_for(func() -> bool:
-			return main.lobby.partner != null and main.lobby.partner.interp.has_states(), 10.0):
-		_fail("the lobby partner has no states")
+	# C5': the co-op room - the host waits for the guest's Ready.
+	main.title.toggle_ready()
+	if not await _wait_for(func() -> bool: return main.title == null or main.title.friend_ready, 20.0):
+		_fail("the guest never pressed Ready")
 		return
-	_log("the lobby partner tracks the guest")
-	# C6: both dreamers on the Co-op pad; the host's countdown asks for the night.
-	main.lobby.player.place(PAD_POS, 0.0)
+	_log("both players are ready")
+	# C6': both ready; the host's countdown asks for the night.
 	if not await _wait_for(func() -> bool: return main.night != null, 30.0):
-		_fail("the night never started (is the guest on the pad?)")
+		_fail("the night never started (is the guest ready?)")
 		return
 	night = main.night
 	if night.mode != Night.Mode.HOST:
@@ -193,14 +191,14 @@ func _run_host() -> void:
 # --- Guest --------------------------------------------------------------------
 
 func _run_guest() -> void:
-	main._on_coop_pad()
+	main._on_coop()
 	var panel: CoopPanel = main._coop_panel
 	panel.address_field.text = "%s:%s" % [options.address, options.port]
 	panel.join_button.pressed.emit()
 	_log("joining %s:%s" % [options.address, options.port])
 	if not await _wait_for(func() -> bool:
 			return main.session != null and main.session.state == NetSession.State.CONNECTED \
-					and main.lobby != null and main.lobby.is_in_coop(), 30.0):
+					and main.title != null and main.title.is_in_coop(), 30.0):
 		_fail("never joined the host")
 		return
 	_log("joined")
@@ -208,14 +206,13 @@ func _run_guest() -> void:
 	if main.run == null or main.run.seed_value != int(options.seed):
 		_fail("the guest's week did not come from WELCOME")
 		return
-	# S46: the partner body in the lobby, from the host's PLAYER_STATE.
-	if not await _wait_for(func() -> bool:
-			return main.lobby.partner != null and main.lobby.partner.interp.has_states(), 10.0):
-		_fail("the lobby partner has no states")
+	# C5'/C7': the guest presses Ready; the host's LOBBY_STATE says it is ready too.
+	main.title.toggle_ready()
+	if not await _wait_for(func() -> bool: return main.title == null or main.title.friend_ready, 20.0):
+		_fail("the host never showed Ready")
 		return
-	_log("the lobby partner tracks the host")
-	# C6: step onto the Co-op pad; the host's countdown starts the night.
-	main.lobby.player.place(PAD_POS, 0.0)
+	_log("both players are ready")
+	# C6': the host's countdown starts the night.
 	if not await _wait_for(func() -> bool: return main.night != null, 30.0):
 		_fail("the night never started")
 		return

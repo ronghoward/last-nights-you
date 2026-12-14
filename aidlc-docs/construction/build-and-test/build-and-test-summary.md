@@ -54,3 +54,11 @@ CR6 complete (units 1-4: world, monster, game, co-op). Version 2.2.0.
 
 ## Next Steps
 Release v2.2.0: merge `cr6-floors-coop` to `main`, tag, and publish the GitHub release with `LastNightsYou.zip` and `LastNightsYou.exe`.
+## CR7 - title screen (2026-12-14)
+| Check | Result |
+|---|---|
+| GUT suite | 130/130 passing, 1174 asserts (`test_lobby` replaced by `test_title`, 13 tests) |
+| Windowed screenshot (autopilot `shots=`) | title over the 3D pit backdrop, Settings over it - correct |
+| coop_smoke (two processes) | both exit 0: join -> both Ready -> night as HOST/GUEST -> shared keys -> door -> catch -> wake next to host -> leave |
+| Autopilot seed=35 nights=1 | WON, night 1 escaped in 1:03 |
+| Exports | not rebuilt (no release requested) |
