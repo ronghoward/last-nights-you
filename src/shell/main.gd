@@ -9,6 +9,10 @@ const TITLE_FPS := 30
 const BACKGROUND_FPS := 10
 ## The title backdrop is blurred: draw its 3D at this share of the night's scale.
 const TITLE_SCALE := 0.5
+## Auto resolution range for Detailed graphics, in lines of 3D (CR7 follow-up).
+const AUTO_LOW_LINES := 900.0
+const AUTO_HIGH_LINES := 2160.0
+const AUTO_STEP_LINES := 90.0
 
 var run: RunState
 var night: Night
@@ -25,6 +29,9 @@ var _coop_guest_spawn := Vector3.INF
 ## The guest's own night numbers, stashed until the host's MORNING arrives (W4).
 var _guest_stats: NightStats
 
+var _governor := ResolutionGovernor.new()
+## False while another app has focus: the game drops to BACKGROUND_FPS.
+var _focused := true
 var _ui := CanvasLayer.new()
 var _overlay: Control
 var _curtain := ColorRect.new()
@@ -55,13 +62,15 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_govern_resolution(delta)
 	if not _fps_on:
 		return
 	_fps_frames += 1
 	_fps_time += delta
 	_fps_worst = maxf(_fps_worst, delta)
 	if _fps_time >= 2.0:
-		print("FPS: %.1f fps, median frame %.2f ms, worst %.2f ms" % [_fps_frames / _fps_time, 1000.0 * _fps_time / _fps_frames, 1000.0 * _fps_worst])
+		var view := get_viewport()
+		print("FPS: %.1f fps, median frame %.2f ms, worst %.2f ms, window %s, 3D scale %.2f, GPU load %.2f" % [_fps_frames / _fps_time, 1000.0 * _fps_time / _fps_frames, 1000.0 * _fps_worst, DisplayServer.window_get_size(), view.scaling_3d_scale, _governor.load])
 		_fps_frames = 0
 		_fps_time = 0.0
 		_fps_worst = 0.0
@@ -443,8 +452,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_focused = false
 		Engine.max_fps = BACKGROUND_FPS
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_focused = true
 		_cap_frame_rate()
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and night != null and _overlay == null and not night.player.driver.is_valid():
 		pause()
@@ -528,9 +539,15 @@ func _scale_rendering() -> void:
 	var detailed: bool = Store.settings.detailed
 	view.use_debanding = true
 	if detailed:
-		# Full resolution up to 4K, with temporal smoothing: no shimmer on the
-		# ball lattice, the nets or the monster's teeth.
-		var scale := clampf(2160.0 / maxf(DisplayServer.window_get_size().y, 1.0), 0.5, 1.0)
+		# Up to 4K, with temporal smoothing: no shimmer on the ball lattice, the
+		# nets or the monster's teeth.
+		var lines := float(DisplayServer.window_get_size().y)
+		# Auto resolution: every Detailed effect stays on; the 3D is drawn at
+		# 900-2160 lines, as high as holds the Frame rate limit (see
+		# ResolutionGovernor), and the upscaler fills the screen.
+		_governor.configure(lines, AUTO_LOW_LINES, AUTO_HIGH_LINES, AUTO_STEP_LINES, int(Store.settings.max_fps))
+		var scale := _governor.scale if _governor.active() else _governor.max_scale
+		var upscale := scale < 1.0 or _governor.active()
 		var metal := _wants_metalfx()
 		if metal:
 			# MetalFX Temporal replaces both TAA and FSR 2: it is the temporal
@@ -538,12 +555,12 @@ func _scale_rendering() -> void:
 			# lattice and teeth get their sharpness from MetalFX instead.
 			view.msaa_3d = Viewport.MSAA_DISABLED
 			view.use_taa = false
-			view.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL if scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+			view.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL if upscale else Viewport.SCALING_3D_MODE_BILINEAR
 		else:
 			view.msaa_3d = Viewport.MSAA_4X
 			# TAA off before FSR 2 comes on: the two cannot run together.
-			view.use_taa = scale >= 1.0
-			view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+			view.use_taa = not upscale
+			view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if upscale else Viewport.SCALING_3D_MODE_BILINEAR
 		view.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		view.scaling_3d_scale = scale
 		view.mesh_lod_threshold = 0.5
@@ -577,10 +594,33 @@ func _scale_rendering() -> void:
 		view.scaling_3d_scale *= TITLE_SCALE
 
 
+## Auto resolution during a night (Detailed only): only while the night is
+## playing at its own limit - not paused, not behind a menu, not throttled in
+## the background - or a slow menu frame would read as a heavy room.
+func _govern_resolution(delta: float) -> void:
+	if night == null or title != null or not Store.settings.detailed or get_tree().paused or _overlay != null or not _focused:
+		if _governor.probing:
+			_governor.probing = false
+			_cap_frame_rate()
+		return
+	var was_probing := _governor.probing
+	if _governor.update(delta):
+		get_viewport().scaling_3d_scale = _governor.scale
+	if _governor.probing != was_probing:
+		# The governor measures a frame's real cost with the cap lifted.
+		_cap_frame_rate()
+
+
 ## The title is capped low; a night follows the Frame rate limit setting.
 func _cap_frame_rate() -> void:
-	if DisplayServer.window_is_focused() or DisplayServer.get_name() == "headless":
-		Engine.max_fps = TITLE_FPS if title != null else int(Store.settings.max_fps)
+	if not _focused:
+		return
+	if title != null:
+		Engine.max_fps = TITLE_FPS
+	elif _governor.probing:
+		Engine.max_fps = 0
+	else:
+		Engine.max_fps = int(Store.settings.max_fps)
 
 
 ## MetalFX needs an Apple GPU with Metal 3 and the Forward+ renderer; on every

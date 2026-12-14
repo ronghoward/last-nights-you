@@ -14,3 +14,4 @@ Requirements: `inception/requirements/change-request-7.md`. Auto-approved (user 
 - The old lobby used `Hud.glitch()` for the Tall One's glitch; `Hud` needs a live night and errors without one, so the title has its own small jitter + red flicker.
 - Esc on the title no longer opens a pause menu (Quit is on the menu); Esc/B still closes an open overlay.
 - [x] 8. Follow-up (GPU at 100%): light Backdrop on the title, 30 fps title cap + half render scale, 10 fps in the background, "Frame rate limit" setting (default 60) for nights; test_store + test_title updated
+- [x] 9. Follow-up 2: ResolutionGovernor (probe-based auto resolution for Detailed, 900-2160 lines, 75% GPU target); autopilot fullscreen/detailed/fps options; 8 governor tests

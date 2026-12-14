@@ -37,6 +37,10 @@ func _ready() -> void:
 	Store.settings = Store.DEFAULTS.duplicate()
 	Store.settings.volume = 0.0
 	Store.settings.gentle = options.gentle == "1"
+	# fullscreen=1 / detailed=0 / fps=N: measure the game the way a player runs it.
+	Store.settings.fullscreen = options.get("fullscreen", "0") == "1"
+	Store.settings.detailed = options.get("detailed", "1") == "1"
+	Store.settings.max_fps = int(options.get("fps", "60"))
 	main = preload("res://src/shell/main.tscn").instantiate()
 	add_child(main)
 	await _wait(1.5)

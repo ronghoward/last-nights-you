@@ -900,3 +900,11 @@
 **Context**: CR7, post-build fix (auto-approve mode).
 
 ---
+
+## CR7 follow-up 2 - GPU still at 100% while playing
+**Timestamp**: 2026-12-14T08:22:04Z
+**User Input**: "Still runs at 100% when I am playing the game"
+**AI Response**: The user's settings: fullscreen, Detailed on, 60 fps limit. Measured fullscreen on the built-in display (3456x2168): Detailed renders 2160 lines -> ~25 fps uncapped (1440 -> ~41, 1080 -> ~55; Detailed off -> 120 at 0.40 scale). Asked the user; answer: "Auto resolution (Recommended)". Metal reports no GPU time in Godot 4.7 (viewport and RenderingDevice timestamps are 0), so `ResolutionGovernor` probes: every 6 s the cap is lifted for 0.5 s and the uncapped frame time gives the real per-frame cost; resolution (900-2160 lines, 90-line steps) is aimed at 75% of the budget; a missed second steps down at once. Results fullscreen: at 60 fps the governor goes to the 900-line floor and still measures 0.86-1.0 load (Detailed's fixed costs - bounced light, volumetric fog, shadows - dominate); at 30 fps it holds 30 with measured load ~0.5-0.9 at 71-91% scale. Autopilot gained fullscreen/detailed/fps options; the FPS readout shows window, 3D scale and measured load. GUT 139/139 (1194 asserts).
+**Context**: CR7, post-build fix (auto-approve mode). Open: 60 fps with Detailed fullscreen needs cheaper effects - user to decide.
+
+---
