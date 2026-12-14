@@ -892,3 +892,11 @@
 **Context**: CR7 CONSTRUCTION - Code Generation and Build and Test complete.
 
 ---
+
+## CR7 follow-up - GPU at 100%
+**Timestamp**: 2026-12-14T08:00:05Z
+**User Input**: "When running the game it seems to run my GPUs at 100%"
+**AI Response**: Measured (Apple M5 Max, 120 Hz): the title ran the full night pipeline and was GPU-bound at ~41 fps / 100% GPU; nights ran uncapped at ~90-110 fps / 100% GPU. Fixes: title Backdrop in a light mode (no SDFGI, volumetric fog, SSR, SSIL; the monster viewer keeps the full look), title 3D at half render scale and capped at 30 fps; 10 fps when the window is in the background; new Settings option "Frame rate limit" (30 / 60 / 120 / Unlimited, default 60) for nights. Results: title 100% -> ~10% GPU; night at a steady 60 fps, ~55-75% GPU. GUT 131/131 (1179 asserts). Looks unchanged (screenshots compared).
+**Context**: CR7, post-build fix (auto-approve mode).
+
+---

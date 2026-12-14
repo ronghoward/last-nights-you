@@ -47,6 +47,16 @@ func test_boots_into_the_title() -> void:
 	assert_eq(Input.mouse_mode, Input.MOUSE_MODE_VISIBLE, "the mouse is free on the menu")
 
 
+func test_title_is_frame_capped_and_nights_follow_the_setting() -> void:
+	assert_eq(Engine.max_fps, Main.TITLE_FPS, "the menu draws at a low cap")
+	assert_true(main.title.backdrop.light, "the backdrop skips the costly effects")
+	Store.settings.max_fps = 120
+	_button("title-new-week-button").pressed.emit()
+	await wait_physics_frames(3)
+	assert_eq(Engine.max_fps, 120, "a night uses the Frame rate limit")
+	Engine.max_fps = 0
+
+
 func test_fresh_menu_has_no_continue() -> void:
 	assert_null(_button("title-continue-button"), "nothing to continue yet")
 	for id in ["title-new-week-button", "title-coop-button", "title-settings-button", "title-quit-button"]:

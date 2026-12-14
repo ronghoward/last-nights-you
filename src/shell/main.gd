@@ -3,6 +3,12 @@ extends Node
 ## Moves between the title, nights and mornings. Owns the run.
 
 const CAUGHT_PAUSE := 2.6
+## The menu needs no more than this; nights use the Frame rate limit setting.
+const TITLE_FPS := 30
+## In the background the game barely needs to draw at all.
+const BACKGROUND_FPS := 10
+## The title backdrop is blurred: draw its 3D at this share of the night's scale.
+const TITLE_SCALE := 0.5
 
 var run: RunState
 var night: Night
@@ -79,6 +85,7 @@ func _build_title() -> void:
 	title.old_version = Store.run_state == &"old_version"
 	title.messages = title_messages()
 	add_child(title)
+	_scale_rendering()
 	title.continue_pressed.connect(_on_continue)
 	title.new_week_pressed.connect(_on_new_week)
 	title.coop_pressed.connect(_on_coop)
@@ -435,6 +442,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		Engine.max_fps = BACKGROUND_FPS
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_cap_frame_rate()
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and night != null and _overlay == null and not night.player.driver.is_valid():
 		pause()
 
@@ -512,6 +523,7 @@ func _apply_settings() -> void:
 
 ## Text stays sharp at any size. Only the 3D view is drawn smaller on very large screens.
 func _scale_rendering() -> void:
+	_cap_frame_rate()
 	var view := get_viewport()
 	var detailed: bool = Store.settings.detailed
 	view.use_debanding = true
@@ -560,6 +572,15 @@ func _scale_rendering() -> void:
 		view.use_taa = false
 		view.scaling_3d_scale = clampf(800.0 / maxf(DisplayServer.window_get_size().y, 1.0), 0.4, 1.0)
 		view.mesh_lod_threshold = 1.0
+
+	if title != null:
+		view.scaling_3d_scale *= TITLE_SCALE
+
+
+## The title is capped low; a night follows the Frame rate limit setting.
+func _cap_frame_rate() -> void:
+	if DisplayServer.window_is_focused() or DisplayServer.get_name() == "headless":
+		Engine.max_fps = TITLE_FPS if title != null else int(Store.settings.max_fps)
 
 
 ## MetalFX needs an Apple GPU with Metal 3 and the Forward+ renderer; on every
@@ -634,6 +655,7 @@ func _clear_title() -> void:
 	if title:
 		title.queue_free()
 		title = null
+		_scale_rendering()
 
 
 func _drop_curtain(color: Color, seconds: float) -> void:

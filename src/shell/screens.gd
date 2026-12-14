@@ -40,6 +40,23 @@ static func settings(on_change: Callable, on_close: Callable) -> Control:
 			Store.settings[row[0]] = on
 			on_change.call())
 		column.add_child(toggle)
+	# Frame rate limit: a lower cap keeps the GPU (and fans) calm; looks are unchanged.
+	var fps_row := HBoxContainer.new()
+	fps_row.add_theme_constant_override(&"separation", 18)
+	var fps_label := UiKit.label("Frame rate limit", 21, UiKit.PAPER, false)
+	fps_label.custom_minimum_size.x = 230
+	fps_row.add_child(fps_label)
+	var fps := OptionButton.new()
+	fps.name = "settings-max_fps-option"
+	for choice: int in Store.FPS_CHOICES:
+		fps.add_item("Unlimited" if choice == 0 else "%d fps" % choice)
+	fps.selected = Store.FPS_CHOICES.find(Store.settings.max_fps)
+	fps.custom_minimum_size = Vector2(160, 34)
+	fps.item_selected.connect(func(index: int) -> void:
+		Store.settings.max_fps = Store.FPS_CHOICES[index]
+		on_change.call())
+	fps_row.add_child(fps)
+	column.add_child(fps_row)
 	# The co-op port (G1): unit 4 hosts on it.
 	var port_row := HBoxContainer.new()
 	port_row.add_theme_constant_override(&"separation", 18)

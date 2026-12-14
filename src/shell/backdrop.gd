@@ -2,6 +2,11 @@ class_name Backdrop
 extends Node3D
 ## Behind the menus: one room of the pit, a ladder going up into the dark.
 
+## A menu backdrop is blurred and half-hidden by the menu: when true it skips
+## the night's costliest effects (bounced light, volumetric fog, screen-space
+## reflections and indirect light). The monster viewer keeps the full look.
+var light := false
+
 var _camera := Camera3D.new()
 var _centre: Vector3
 var _time := 0.0
@@ -27,6 +32,11 @@ func _ready() -> void:
 	pit.follow(_centre + Vector3(0, 0, 3.2), [], 0.0, 0)
 	var environment := Environment.new()
 	DreamLight.adjust(environment, Store.settings, false)
+	if light:
+		environment.sdfgi_enabled = false
+		environment.volumetric_fog_enabled = false
+		environment.ssr_enabled = false
+		environment.ssil_enabled = false
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	var eye := CameraAttributesPractical.new()

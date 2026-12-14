@@ -5,7 +5,11 @@ const DEFAULTS := {
 	"volume": 0.8, "sensitivity": 1.0, "fov": 75.0, "brightness": 1.0,
 	"reduce_flashing": false, "fullscreen": false, "gentle": false, "detailed": true,
 	"coop_port": 24567,
+	# Frames per second during a night; 0 means no limit (vsync still applies).
+	"max_fps": 60,
 }
+## The frame rate limits Settings offers.
+const FPS_CHOICES := [30, 60, 120, 0]
 const RANGES := {"volume": [0.0, 1.0], "sensitivity": [0.2, 3.0], "fov": [60.0, 100.0], "brightness": [0.5, 2.0]}
 
 var folder := "user://"
@@ -39,6 +43,9 @@ static func clean_settings(data: Variant) -> Dictionary:
 				if not is_finite(value):
 					continue
 				value = clampf(value, RANGES[key][0], RANGES[key][1])
+			elif key == "max_fps":
+				if not FPS_CHOICES.has(value):
+					continue
 			elif key == "coop_port":
 				if not (value is int and value >= 1024 and value <= 65535):
 					continue

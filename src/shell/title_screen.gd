@@ -58,6 +58,7 @@ var _last_msg := ""
 
 func _ready() -> void:
 	backdrop = Backdrop.new()
+	backdrop.light = true
 	add_child(backdrop)
 	# Below Main's UI layer (10), so Settings and the Co-op panel sit on top.
 	_layer.layer = 5
