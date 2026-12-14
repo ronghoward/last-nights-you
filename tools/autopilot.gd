@@ -77,6 +77,8 @@ func _physics_process(delta: float) -> void:
 		night = main.night
 		route.clear()
 		if night:
+			if options.has("off"):
+				_switch_off.call_deferred(str(options.off).split("+"))
 			if _load_start > 0:
 				load_ms = maxf(load_ms, (Time.get_ticks_usec() - _load_start) / 1000.0)
 				_load_start = 0
@@ -292,3 +294,27 @@ func _wait(seconds: float) -> void:
 
 func _flat_gap(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## off=balls+fog+...: switch parts of the night off, to measure what each costs.
+func _switch_off(parts: PackedStringArray) -> void:
+	var env: Environment = night._environment
+	for part in parts:
+		match part:
+			"balls": night.pit.visible = false
+			"sdfgi": env.sdfgi_enabled = false
+			"fog": env.volumetric_fog_enabled = false
+			"ssr": env.ssr_enabled = false
+			"ssao": env.ssao_enabled = false
+			"ssil": env.ssil_enabled = false
+			"glow": env.glow_enabled = false
+			"dof": night._eye.dof_blur_far_enabled = false
+			"sea":
+				for mesh: MeshInstance3D in night.find_children("*", "MeshInstance3D", true, false):
+					var mat := mesh.material_override as ShaderMaterial
+					if mat and mat.shader and mat.shader.resource_path.ends_with("ball_sea.gdshader"):
+						mesh.visible = false
+			"shadows":
+				for light: Light3D in night.find_children("*", "Light3D", true, false):
+					light.shadow_enabled = false
+	print("OFF: ", parts)
