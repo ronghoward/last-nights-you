@@ -948,3 +948,11 @@
 **Context**: CR8 CONSTRUCTION - Code Generation and Build and Test complete.
 
 ---
+
+## CR8 - release v2.4.0
+**Timestamp**: 2026-12-18T15:31:43Z
+**User Input**: "yes"
+**AI Response**: (Answering "merge the branch into main and publish a new release with the Mac and Windows builds?") Bumped project.godot and export presets to 2.4.0; added NSLocalNetworkUsageDescription to the macOS plist (additional_plist_content) so the Local Network prompt explains itself. Exported macOS zip (61 MB; bundle 2.4.0, plist text present, signature valid, boots headless exit 0) and Windows exe (110 MB). Merged cr8-lan-discovery into main (fast-forward), tagged v2.4.0, pushed, published the GitHub release with both builds. Not committed: claude-qwen4.sh, claude-qwen4-omlx.sh, kill-ollama.sh.
+**Context**: CR8 release.
+
+---
