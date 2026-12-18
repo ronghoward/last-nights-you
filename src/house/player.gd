@@ -15,6 +15,10 @@ const AIR_FLAG := 32
 const DIG_FLAG := 64
 const MANTLE_FLAG := 128
 const VENT_FLAG := 256
+## Just woke somewhere new (CR9, I7): the other side starts a fresh MoveCheck
+## baseline and moves the partner body there at once.
+const WOKE_FLAG := 512
+const WOKE_SECONDS := 0.6
 
 const WALK := 3.0
 const RUN := 5.2
@@ -164,6 +168,7 @@ var night: Night
 var _torch_model: MeshInstance3D
 var _climb_moved := 0.0
 var _mantle_time := -1.0
+var _woke_at_msec := -1
 var _mantle_from := Vector3.ZERO
 var _mantle_to := Vector3.ZERO
 var _mantle_crouch := false
@@ -338,7 +343,13 @@ func flags() -> int:
 		| (FLASH_FLAG if flashlight.lit else 0) | (HIDDEN_FLAG if hidden else 0) \
 		| (CLIMB_FLAG if climbing else 0) | (AIR_FLAG if not is_on_floor() and not climbing else 0) \
 		| (DIG_FLAG if digging else 0) | (MANTLE_FLAG if _mantle_time >= 0.0 else 0) \
-		| (VENT_FLAG if in_vent() else 0) | (HIDDEN_FLAG if vent_hidden() else 0)
+		| (VENT_FLAG if in_vent() else 0) | (HIDDEN_FLAG if vent_hidden() else 0) \
+		| (WOKE_FLAG if just_woke() else 0)
+
+
+## True for WOKE_SECONDS after respawn() (I7).
+func just_woke() -> bool:
+	return _woke_at_msec >= 0 and Time.get_ticks_msec() - _woke_at_msec < int(WOKE_SECONDS * 1000.0)
 
 
 ## What someone else needs to see of this dreamer.
@@ -400,6 +411,7 @@ func respawn(at: Vector3, new_yaw: float) -> void:
 	stamina = 1.0
 	winded = false
 	place(at, new_yaw)
+	_woke_at_msec = Time.get_ticks_msec()
 
 
 func _make_noise(kind: StringName, loudness := -1.0) -> void:

@@ -139,10 +139,7 @@ func test_buying() -> void:
 
 func test_coop_rules() -> void:
 	var start := Vector3(1, 0, 1)
-	var players := {0: {"alive": true, "pos": Vector3(5, 0, 5)}, 1: {"alive": false, "pos": Vector3.ZERO}}
-	assert_eq(CoopRules.respawn_point(1, players, start, null), Vector3(5, 0, 5), "next to a living partner")
-	players[0].alive = false
-	assert_eq(CoopRules.respawn_point(1, players, start, null), start, "start when nobody is alive")
+	var players := {0: {"alive": false, "pos": Vector3(5, 0, 5)}, 1: {"alive": false, "pos": Vector3.ZERO}}
 	assert_true(CoopRules.is_night_lost(players), "lost when all are caught")
 	players[0].alive = true
 	assert_false(CoopRules.is_night_lost(players), "not lost while one lives")
@@ -184,3 +181,14 @@ func test_morning_packing_stays_in_range() -> void:
 	back.apply_morning(fields)
 	for id: StringName in Habits.CATALOGUE:
 		assert_eq(back.level(id), run.level(id), "nothing is lost in the packing")
+
+
+func test_wake_point_keeps_players_independent() -> void:
+	# CR9 (I4-I6): where you were if safe, else your last safe spot, else start.
+	var start := Vector3(1, 0, 1)
+	var safe := func(at: Vector3) -> bool: return at.y >= 0.0
+	assert_eq(CoopRules.wake_point(Vector3(9, 0, 9), Vector3(4, 0, 4), start, safe), Vector3(9, 0, 9), "where you were caught")
+	assert_eq(CoopRules.wake_point(Vector3(9, -3, 9), Vector3(4, 0, 4), start, safe), Vector3(4, 0, 4), "unsafe spot: your last safe spot")
+	assert_eq(CoopRules.wake_point(Vector3.INF, Vector3(4, 0, 4), start, safe), Vector3(4, 0, 4), "a fall: your last safe spot")
+	assert_eq(CoopRules.wake_point(Vector3.INF, Vector3.INF, start, safe), start, "nothing known: the start")
+	assert_eq(CoopRules.wake_point(Vector3(9, -3, 9), Vector3(4, -3, 4), start, safe), start, "nothing safe: the start")

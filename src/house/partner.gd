@@ -54,6 +54,10 @@ func _build_flash() -> void:
 	body.add_child(flash)
 
 
+## Seconds older than the newest state before a state means a clock reversal.
+const STALE_RESET := 1.0
+
+
 ## Fold one PLAYER_STATE into the buffer. `time` is the sender's clock.
 func push_state(time: float, pos: Vector3, yaw: float, pitch: float, flags: int, anim: int, battery: float) -> void:
 	# Clock reversal: the lobby's last PLAYER_STATE (on the lobby clock) can leak
@@ -61,10 +65,20 @@ func push_state(time: float, pos: Vector3, yaw: float, pitch: float, flags: int,
 	# ahead of the night clock. A state older than the newest one seen means a stale
 	# stream arrived after a fresh one - drop the buffer so the body re-converges on
 	# the night stream instead of rendering the stale lobby states at PAD_POS.
-	if time < _latest_time:
+	#
+	# CR9: an ordinary late or repeated packet (unreliable transfer reorders them)
+	# is only a little older; drop it alone instead of wiping the buffer, which
+	# made the body jump. A real clock reversal is more than STALE_RESET old.
+	if time <= _latest_time:
+		if _latest_time - time > STALE_RESET:
+			interp.clear()
+			_latest_time = -1.0
+			_last_pos = Vector3.INF
+		else:
+			return
+	# I7: the partner just woke somewhere new - jump there, do not slide.
+	if (flags & Player.WOKE_FLAG) != 0:
 		interp.clear()
-		_latest_time = -1.0
-		_last_pos = Vector3.INF
 	interp.push({"pos": pos, "yaw": yaw, "pitch": pitch, "anim": anim, "battery": battery}, time)
 	_latest_flags = flags
 	_latest_time = maxf(_latest_time, time)

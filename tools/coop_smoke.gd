@@ -19,6 +19,8 @@ var main: Main
 var night: Night
 var t := 0.0
 var done := false
+## SNAP_BACK EVENTs the guest received (CR9: ordinary play must not cause any).
+var _snap_backs := 0
 
 
 func _ready() -> void:
@@ -169,7 +171,7 @@ func _run_host() -> void:
 		_fail("the door never opened")
 		return
 	_log("all keys are shared; the Waking Door is open on both sides")
-	# R1: the Tall One catches the guest; the guest wakes next to the host. The
+	# R1: the Tall One catches the guest; the guest wakes where it was (CR9). The
 	# monster does not arrive until 20 s (TallOne.ARRIVE), so nothing catches the
 	# guest by accident before this scripted catch lands.
 	night.tall.caught_player.emit(WorldSync.PLAYER_GUEST)
@@ -221,6 +223,9 @@ func _run_guest() -> void:
 		_fail("never joined the host")
 		return
 	_log("joined")
+	main.session.message.connect(func(kind: int, fields: Array) -> void:
+		if kind == Protocol.Kind.EVENT and int(fields[0]) == WorldSync.Event.SNAP_BACK:
+			_snap_backs += 1)
 	# W1: the guest's ephemeral week comes from the host's WELCOME.
 	if main.run == null or main.run.seed_value != int(options.seed):
 		_fail("the guest's week did not come from WELCOME")
@@ -275,19 +280,26 @@ func _run_guest() -> void:
 		_fail("the door never opened on the guest")
 		return
 	_log("all keys are shared; the Waking Door is open")
-	# R1: caught - the jumpscare, then the host wakes the guest next to them.
+	# R1 (CR9, I6): caught - the jumpscare, then the guest wakes where it was.
 	if not await _wait_for(func() -> bool: return not night.world.is_alive(WorldSync.PLAYER_GUEST), 15.0):
 		_fail("the guest was never caught")
 		return
+	var caught_at := night.player.position
 	_log("caught by the Tall One")
 	if not await _wait_for(func() -> bool: return night.world.is_alive(WorldSync.PLAYER_GUEST), 20.0):
 		_fail("the guest never woke")
 		return
 	await _wait(0.5)
-	if night.player.position.distance_to(night.partner.body.position) > 1.5:
-		_fail("the guest did not wake next to the host (R1/R3)")
+	var expected := night._wake_point(caught_at)
+	if night.player.position.distance_to(expected) > 1.5:
+		_fail("the guest did not wake where it was caught (I6): %s, expected %s" % [night.player.position, expected])
 		return
-	_log("the guest woke next to the host")
+	_log("the guest woke where it was caught, %.1f m from the host" % night.player.position.distance_to(night.partner.body.position))
+	# CR9 (I1-I3): ordinary play never pulled the guest back.
+	if _snap_backs > 0:
+		_fail("the host corrected the guest %d time(s) during ordinary play" % _snap_backs)
+		return
+	_log("no corrections during the night")
 	# D4: the guest leaves; the host's night goes on.
 	main.session.close()
 	_log("left the co-op")

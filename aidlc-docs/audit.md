@@ -956,3 +956,27 @@
 **Context**: CR8 release.
 
 ---
+
+## Interaction - run the game (x2)
+**Timestamp**: 2026-12-18T15:40:00Z
+**User Input**: "run game" / "run"
+**AI Response**: Launched `godot --path .` twice; both sessions started clean and were closed by the user (exit 0), logs clean.
+**Context**: Not a workflow stage.
+
+---
+
+## CR9 - Requirements Analysis (new change request)
+**Timestamp**: 2026-12-18T15:50:00Z
+**User Input**: "Change the game so that the co-op gues doesn't teleport to me all of the time. We should be able to independently exist in the map"
+**AI Response**: Traced three ways the guest is moved to the host: N5 SNAP_BACK on any single failed MoveCheck (out-of-order unreliable PLAYER_STATE packets give dt <= 0 and fail; falls exceed the per-step height cap; respawns look like teleports) which respawns the guest next to the host; fall respawn next to the partner (R2); catch respawn next to the partner (R1). Asked two questions in chat. Answers: approval mode "Auto-approve (Recommended)"; respawn "Where they were (Recommended)". Wrote `inception/requirements/change-request-9.md` (I1-I8). Workflow plan: night + net single unit; User Stories, Application Design, Units, Functional/NFR/Infra design skipped; Code Generation and Build and Test execute. Auto-approved.
+**Context**: CR9 INCEPTION - Requirements Analysis + Workflow Planning, auto-approved. Branch `cr9-independent-coop`.
+
+---
+
+## CR9 - Code Generation + Build and Test (auto-approved)
+**Timestamp**: 2026-12-18T16:30:00Z
+**User Input**: (none; auto-approve chosen for CR9)
+**AI Response**: Plan `construction/plans/independent-coop-code-generation-plan.md` executed, steps 1-8 checked. Also fixed Partner wiping its buffer on reordered packets. Verification: GUT 155/155 (1249 asserts); coop_smoke both exit 0, guest woke where caught (40.3 m from host), no SNAP_BACK all night; autopilot seed=35 solo WON. Not verified: two people on two computers over Wi-Fi.
+**Context**: CR9 CONSTRUCTION - Code Generation and Build and Test complete.
+
+---

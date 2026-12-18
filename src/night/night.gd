@@ -82,6 +82,9 @@ var _last_find := 0.0
 var _settle_in := 3.0
 var _route_in := 0.0
 var _respawning := false
+## CR9 (I4-I6): the last spot this player stood on that is walkable and not over
+## a gap. Co-op falls and corrections wake here.
+var last_safe := Vector3.INF
 
 ## Co-op (unit 4). Main sets `session` (and `coop_spawn` for the guest) before
 ## add_child in HOST and GUEST modes; in SOLO all of this stays null (G1).
@@ -99,6 +102,10 @@ var _guest_flags := 0
 var _guest_hideout_id := -1
 var _guest_hideout_pos := Vector3.INF
 var _guest_awake_for := 0.0
+## I3: when the guest's run of impossible moves began (night time), or -1.
+var _guest_bad_since := -1.0
+## Seconds of nothing but impossible guest moves before a correction (I3).
+const SNAP_AFTER := 1.5
 ## The guest's view of the Tall One (GUEST only): rendered from MONSTER_STATE.
 var _monster_interp := Interpolator.new()
 var _monster_latest := -1.0
@@ -296,6 +303,7 @@ func _physics_process(delta: float) -> void:
 		_route_in = 0.5
 		route.append(player.position)
 	player.digging = false
+	_note_safe_spot()
 	_awake_for += delta
 	if mode == Mode.HOST:
 		_guest_awake_for += delta
@@ -525,8 +533,7 @@ func _on_hideout_checking(hideout_id: int) -> void:
 
 
 ## Fell into the pit: black for a moment, then awake again. Keys stay found.
-## Solo wakes at the start; in co-op, next to the partner if the partner is
-## alive, otherwise at the night's start (R2).
+## Solo wakes at the start; in co-op, at your own last safe spot (CR9, I5).
 func _on_died(_cause: StringName) -> void:
 	if over or _respawning:
 		return
@@ -541,7 +548,7 @@ func _on_died(_cause: StringName) -> void:
 		return
 	var point := start_point()
 	if mode != Mode.SOLO:
-		point = _safe_respawn(CoopRules.respawn_point(_own_player_id(), world.players_view(_coop_positions()), start_point()))
+		point = _wake_point(Vector3.INF)  # I5: your own last safe spot
 	builder.show_around([point])
 	player.respawn(point, _best_view())
 	_awake_for = 0.0
@@ -681,8 +688,8 @@ func _speak(text: String) -> void:
 
 ## Caught: the jumpscare, then the night is lost (it learns from it too).
 ## Solo ends the night on a catch. In co-op the night goes on unless both are
-## caught at once (R4), and the caught player wakes next to their partner after
-## CAUGHT_RESPAWN (R1).
+## caught at once (R4), and the caught player wakes where they were after
+## CAUGHT_RESPAWN (R1, CR9 I6).
 func _on_caught_player(player_id: int) -> void:
 	if mode == Mode.SOLO:
 		_on_solo_caught()
@@ -745,7 +752,7 @@ func _on_solo_caught() -> void:
 	caught.emit("The Tall One", stats)
 
 
-## R1: the caught player wakes next to their partner after CAUGHT_RESPAWN.
+## R1 (CR9, I6): the caught player wakes where they were, after CAUGHT_RESPAWN.
 func _schedule_respawn(player_id: int) -> void:
 	get_tree().create_timer(CoopRules.CAUGHT_RESPAWN).timeout.connect(func() -> void: _respawn_player(player_id))
 
@@ -759,7 +766,7 @@ func _respawn_player(player_id: int) -> void:
 		return  # the guest wakes on its own machine, from the RESPAWN EVENT
 	_caught_ids.erase(player_id)
 	_awake_for = 0.0
-	var point := _safe_respawn(CoopRules.respawn_point(player_id, world.players_view(_coop_positions()), start_point()))
+	var point := _wake_point(player.position)  # I6: where you were caught
 	builder.show_around([point])
 	player.respawn(point, _best_view())
 	hud.visible = true
@@ -809,12 +816,22 @@ func _on_player_state(fields: Array) -> void:
 		return
 	if mode != Mode.HOST:
 		return
+	if (flags & Player.WOKE_FLAG) != 0:
+		move_check.reset()  # I7: the guest woke somewhere new; a fresh baseline
 	var st := {"pos": pos, "yaw": yaw, "pitch": pitch, "flags": flags}
-	if not move_check.check(st, t, nav, _wall_ok):
-		# N5: impossible move - ignore it and snap the guest back.
-		move_check.reset()
-		world.broadcast(WorldSync.Event.SNAP_BACK, WorldSync.PLAYER_GUEST)
+	var verdict := move_check.judge(st, t, nav, _wall_ok)
+	if verdict == MoveCheck.Verdict.DROP:
+		return  # I1: late or repeated; nothing wrong
+	if verdict == MoveCheck.Verdict.REJECT:
+		# I3: ignore one impossible move; correct only a run of them.
+		if _guest_bad_since < 0.0:
+			_guest_bad_since = time
+		elif time - _guest_bad_since >= SNAP_AFTER:
+			_guest_bad_since = -1.0
+			move_check.reset()
+			world.broadcast(WorldSync.Event.SNAP_BACK, WorldSync.PLAYER_GUEST)
 		return
+	_guest_bad_since = -1.0
 	_guest_pos = pos
 	_guest_yaw = yaw
 	_guest_pitch = pitch
@@ -961,14 +978,13 @@ func _on_guest_caught() -> void:
 		_caught = false
 
 
-## The guest wakes after a catch (R1, R3): next to the host if the host is
-## alive, else at the night's start.
+## The guest wakes after a catch (R1, CR9 I6): where it was caught.
 func _on_guest_respawn() -> void:
 	if over:
 		return
 	_caught = false
 	_awake_for = 0.0
-	var point := _safe_respawn(CoopRules.respawn_point(WorldSync.PLAYER_GUEST, world.players_view(_coop_positions()), start_point()))
+	var point := _wake_point(player.position)
 	builder.show_around([point])
 	player.respawn(point, _best_view())
 	hud.visible = true
@@ -976,11 +992,12 @@ func _on_guest_respawn() -> void:
 	tall.visible = tall.present
 
 
-## N5: an impossible move was ignored; the guest wakes next to their partner.
+## N5 (CR9, I4): the guest's moves stayed impossible; it is put back at its own
+## last safe spot, never next to the host.
 func _on_snap_back() -> void:
 	if over or _caught or _respawning:
 		return
-	var point := _safe_respawn(CoopRules.respawn_point(WorldSync.PLAYER_GUEST, world.players_view(_coop_positions()), start_point()))
+	var point := _wake_point(Vector3.INF)
 	builder.show_around([point])
 	player.respawn(point, _best_view())
 	_awake_for = 0.0
@@ -1045,12 +1062,24 @@ func _coop_positions() -> Dictionary:
 	return {WorldSync.PLAYER_HOST: partner_pos, WorldSync.PLAYER_GUEST: player.position}
 
 
-## R3: a walkable spot - the partner's position may be mid-fall or over a gap,
-## so fall back to the night's start when it is not standable.
-func _safe_respawn(point: Vector3) -> Vector3:
-	if nav.is_free(point) and not nav.is_over_gap(point):
-		return point
-	return start_point()
+## Where this player wakes in co-op (CR9, I4-I6): `spot` if safe, else the last
+## safe spot, else the night's start.
+func _wake_point(spot: Vector3) -> Vector3:
+	return CoopRules.wake_point(spot, last_safe, start_point(), _is_safe_spot)
+
+
+func _is_safe_spot(at: Vector3) -> bool:
+	return nav.is_free(at) and not nav.is_over_gap(at)
+
+
+## Remember the last walkable floor this player stood on (I4, I5).
+func _note_safe_spot() -> void:
+	if player.falling or _respawning or _caught or player.climbing != null or not player.is_on_floor():
+		return
+	if player.in_vent() or inside != null:
+		return
+	if _is_safe_spot(player.position):
+		last_safe = player.position
 
 
 ## N5's wall check for the guest: the walk grid, plus every space a player can

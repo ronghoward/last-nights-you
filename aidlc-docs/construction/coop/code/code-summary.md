@@ -72,3 +72,9 @@ two-process smoke test instead of single-process GUT, WELCOME field layout,
 - `NetSession`: owns a LanBeacon while hosting, active only while LISTENING with no guest accepted; `split_address`, `join_line`, `best_local_address`, `is_private_ipv4` (IPv6-safe joining, private IPv4 shared first).
 - `CoopPanel`: "Games on your network" list of Join buttons (disabled with "different version" on a mismatch); looking stops on Host or Join; `address_ok` takes IPv6; panel fills the screen so it centres.
 - Tests: `tests/net/test_lan_beacon.gd` (round-trip property, malformed packets, expiry, version flag, targets, live loopback), `test_session.gd` and `test_coop_panel.gd` additions. `tools/coop_smoke.gd` guest accepts `address=auto`.
+
+## CR9 - independent co-op players (2026-12-18)
+- `MoveCheck.judge()` -> ACCEPT / DROP / REJECT: late or repeated states DROP; horizontal speed cap; climb cap up, falling-speed cap down. `check()` = ACCEPT.
+- `Night`: `last_safe` (last walkable, non-gap floor stood on); host ignores single REJECTs and sends SNAP_BACK only after `SNAP_AFTER` (1.5 s) of them; falls, catches and corrections wake via `CoopRules.wake_point(spot, last_safe, start, is_safe)` - never next to the partner (replaces `respawn_point`).
+- `Player.WOKE_FLAG` (512) for 0.6 s after `respawn()`: the host resets MoveCheck; `Partner` clears its buffer so the body jumps. `Partner.push_state` drops a late state alone (clears only on a > 1 s reversal).
+- Tests: `test_move_check.gd` (drop, fall, legal-sequence property), `test_night_rules.gd` (wake_point), `test_partner.gd` (late state, waking jump), `test_world_sync.gd`. `coop_smoke.gd` checks the guest wakes where caught and receives no SNAP_BACK.

@@ -52,3 +52,18 @@ func test_movement_is_interpolated_not_snapped() -> void:
 	await wait_process_frames(2)
 	var x: float = partner.body.position.x
 	assert_true(x > 0.0 and x < 4.0, "the body is interpolated between the states: %f" % x)
+
+func test_a_late_state_does_not_wipe_the_movement() -> void:
+	# CR9: a reordered packet is dropped alone; the buffer keeps its states.
+	partner.push_state(1.0, Vector3(1, 0, 0), 0.0, 0.0, 0, PersonBody.anim_id(&"walk"), 1.0)
+	partner.push_state(1.1, Vector3(2, 0, 0), 0.0, 0.0, 0, PersonBody.anim_id(&"walk"), 1.0)
+	partner.push_state(1.05, Vector3(9, 0, 9), 0.0, 0.0, 0, PersonBody.anim_id(&"walk"), 1.0)
+	assert_eq(partner.interp._states.size(), 2, "the late state was dropped, the rest kept")
+
+
+func test_waking_jumps_instead_of_sliding() -> void:
+	# CR9 (I7): after a respawn the body moves there at once.
+	partner.push_state(1.0, Vector3(1, 0, 0), 0.0, 0.0, 0, PersonBody.anim_id(&"walk"), 1.0)
+	partner.push_state(1.1, Vector3(2, 0, 0), 0.0, 0.0, 0, PersonBody.anim_id(&"walk"), 1.0)
+	partner.push_state(1.2, Vector3(40, 0, 40), 0.0, 0.0, Player.WOKE_FLAG, PersonBody.anim_id(&"idle"), 1.0)
+	assert_eq(partner.interp._states.size(), 1, "only the waking state remains")

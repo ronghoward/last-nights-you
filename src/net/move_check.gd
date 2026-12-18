@@ -6,35 +6,52 @@ extends RefCounted
 
 const MAX_SPEED := 9.0  # m/s: run (5.2) plus room for a jump, mantle or fall burst
 const MAX_HEIGHT_CHANGE := 1.5  # m per step at ~30 Hz: climb, jump and drop, with margin
+## m/s a body can drop (I2): falls are not impossible moves, however far apart the
+## two states are.
+const MAX_FALL_SPEED := 46.0
+
+## ACCEPT: a legal move (now the baseline). DROP: out of order or repeated, so
+## ignore it quietly (I1). REJECT: an impossible move.
+enum Verdict { ACCEPT, DROP, REJECT }
 
 var _last_pos := Vector3.INF
 var _last_time := -1.0
 
 
 ## True when the state at `time` is a legal move from the last accepted one.
-## `nav` (NavGraph) is optional: without it the wall check is skipped. `wall_ok`
-## is an optional Callable(Vector3) -> bool replacing the grid check: it returns
-## true when the spot is a space a player can legitimately be in. Night passes
-## one that also allows the spaces the route grid blocks (vents, ladders, ramps,
-## gaps, hideouts, furniture tops).
 func check(state: Dictionary, time: float, nav: NavGraph = null, wall_ok: Callable = Callable()) -> bool:
+	return judge(state, time, nav, wall_ok) == Verdict.ACCEPT
+
+
+## The verdict on the state at `time`. `nav` (NavGraph) is optional: without it
+## the wall check is skipped. `wall_ok` is an optional Callable(Vector3) -> bool
+## replacing the grid check: it returns true when the spot is a space a player
+## can legitimately be in. Night passes one that also allows the spaces the
+## route grid blocks (vents, ladders, ramps, gaps, hideouts, furniture tops).
+func judge(state: Dictionary, time: float, nav: NavGraph = null, wall_ok: Callable = Callable()) -> Verdict:
 	var pos: Vector3 = state.get("pos", Vector3.ZERO)
 	if _last_time < 0.0:
+		if not _open(pos, nav, wall_ok):
+			return Verdict.REJECT
 		_last_pos = pos
 		_last_time = time
-		return _open(pos, nav, wall_ok)
+		return Verdict.ACCEPT
 	var dt := time - _last_time
 	if dt <= 0.0:
-		return false
-	if _last_pos.distance_to(pos) / dt > MAX_SPEED:
-		return false
-	if absf(pos.y - _last_pos.y) > MAX_HEIGHT_CHANGE:
-		return false
+		return Verdict.DROP  # I1: unreliable packets arrive late or twice
+	var flat := Vector2(pos.x - _last_pos.x, pos.z - _last_pos.z).length()
+	if flat / dt > MAX_SPEED:
+		return Verdict.REJECT
+	var rise := pos.y - _last_pos.y
+	if rise > MAX_HEIGHT_CHANGE:
+		return Verdict.REJECT
+	if -rise > maxf(MAX_HEIGHT_CHANGE, MAX_FALL_SPEED * dt):
+		return Verdict.REJECT  # I2: a drop faster than falling
 	if not _open(pos, nav, wall_ok):
-		return false
+		return Verdict.REJECT
 	_last_pos = pos
 	_last_time = time
-	return true
+	return Verdict.ACCEPT
 
 
 ## Start over (after a snap back or a new night).

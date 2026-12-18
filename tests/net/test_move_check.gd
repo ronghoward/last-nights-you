@@ -52,11 +52,48 @@ func test_reset_clears_the_baseline() -> void:
 	assert_true(check.check(_state(50.0), 5.0), "reset accepts a new baseline")
 
 
-func test_non_positive_time_is_rejected() -> void:
+func test_late_or_repeated_states_are_dropped_not_rejected() -> void:
+	# CR9 (I1): unreliable packets arrive late or twice; that is not cheating.
 	var check := MoveCheck.new()
 	check.check(_state(0.0), 1.0)
-	assert_false(check.check(_state(1.0), 1.0), "the same time is rejected")
-	assert_false(check.check(_state(1.0), 0.5), "going back in time is rejected")
+	assert_false(check.check(_state(1.0), 1.0), "the same time is not accepted")
+	assert_eq(check.judge(_state(1.0), 1.0), MoveCheck.Verdict.DROP, "a repeat is dropped")
+	assert_eq(check.judge(_state(0.5), 0.5), MoveCheck.Verdict.DROP, "a late one is dropped")
+	assert_eq(check.judge(_state(0.2), 1.1), MoveCheck.Verdict.ACCEPT, "the stream carries on")
+
+
+func test_a_fall_is_not_an_impossible_move() -> void:
+	# CR9 (I2): a long drop between two states is falling, not a teleport.
+	var check := MoveCheck.new()
+	check.check(_state(0.0, 8.0), 0.0)
+	assert_true(check.check(_state(0.3, 0.0), 0.4), "8 m down in 0.4 s")
+	check.reset()
+	check.check(_state(0.0, 8.0), 0.0)
+	assert_false(check.check(_state(0.0, 0.0), 0.05), "8 m down in 0.05 s is too fast")
+
+
+func test_ordered_legal_moves_are_always_accepted() -> void:
+	# PBT-03 invariant: any time-ordered walk/run/climb/fall sequence passes.
+	var gen := func(rng: RandomNumberGenerator, size: float) -> Array:
+		var steps: Array = []
+		var t := 0.0
+		var pos := Vector3(0, 10, 0)
+		for i in int(2 + size * 60):
+			var dt := rng.randf_range(0.02, 0.5)
+			t += dt
+			var dir := Vector2.from_angle(rng.randf() * TAU)
+			var speed := rng.randf_range(0.0, MoveCheck.MAX_SPEED * 0.95)
+			var dy := rng.randf_range(-MoveCheck.MAX_FALL_SPEED * 0.95 * dt, minf(1.4, MoveCheck.MAX_HEIGHT_CHANGE * 0.9))
+			pos += Vector3(dir.x * speed * dt, dy, dir.y * speed * dt)
+			steps.append([t, pos])
+		return steps
+	var property := func(steps: Array) -> String:
+		var check := MoveCheck.new()
+		for step: Array in steps:
+			if not check.check({"pos": step[1]}, step[0]):
+				return "rejected a legal step at t=%.2f %s" % [step[0], step[1]]
+		return ""
+	Prop.check(self, "legal moves accepted", gen, property)
 
 
 func test_wall_ok_rejects_an_embedded_position() -> void:

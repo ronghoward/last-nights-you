@@ -72,7 +72,5 @@ func test_players_view_feeds_coop_rules() -> void:
 	world.mark_caught(WorldSync.PLAYER_HOST)
 	world.mark_caught(WorldSync.PLAYER_GUEST)
 	assert_true(CoopRules.is_night_lost(world.players_view(positions)), "both caught means lost")
-	# Respawn lands next to the living partner.
 	world.mark_respawn(WorldSync.PLAYER_HOST)
-	var spot := CoopRules.respawn_point(WorldSync.PLAYER_GUEST, world.players_view(positions), Vector3.ZERO)
-	assert_eq(spot, Vector3(1, 0, 1), "the guest respawns next to the living host")
+	assert_false(CoopRules.is_night_lost(world.players_view(positions)), "a respawn ends the loss")
