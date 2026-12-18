@@ -37,3 +37,25 @@ func test_close_with_no_peer_is_safe() -> void:
 	session.close()  # never hosted or joined
 	assert_eq(session.state, NetSession.State.CLOSED, "closing an idle session is safe")
 	session.free()
+
+func test_split_address_takes_ipv4_names_and_ipv6() -> void:
+	assert_eq(NetSession.split_address("192.168.1.2", 24567), ["192.168.1.2", 24567])
+	assert_eq(NetSession.split_address("192.168.1.2:9000", 24567), ["192.168.1.2", 9000])
+	assert_eq(NetSession.split_address("house.local:9000", 24567), ["house.local", 9000])
+	assert_eq(NetSession.split_address("2001:db8::5", 24567), ["2001:db8::5", 24567], "bare IPv6 (L8)")
+	assert_eq(NetSession.split_address("[2001:db8::5]:9000", 24567), ["2001:db8::5", 9000], "bracketed IPv6 with port")
+	assert_eq(NetSession.split_address("[2001:db8::5]", 24567), ["2001:db8::5", 24567])
+
+
+func test_join_line_brackets_ipv6() -> void:
+	assert_eq(NetSession.join_line("192.168.1.2", 24567), "192.168.1.2:24567")
+	assert_eq(NetSession.join_line("2001:db8::5", 24567), "[2001:db8::5]:24567")
+
+
+func test_best_local_address_prefers_private_ipv4() -> void:
+	assert_eq(NetSession.best_local_address(["2001:db8::5", "fe80::1", "127.0.0.1", "192.168.1.20"]), "192.168.1.20", "L9")
+	assert_eq(NetSession.best_local_address(["2001:db8::5", "8.8.4.4"]), "8.8.4.4", "any IPv4 before IPv6")
+	assert_eq(NetSession.best_local_address(["fe80::1%en0", "2001:db8::5"]), "2001:db8::5", "link-local skipped")
+	assert_eq(NetSession.best_local_address(["127.0.0.1", "169.254.3.3"]), "127.0.0.1", "nothing usable")
+	assert_true(NetSession.is_private_ipv4("172.20.0.1"))
+	assert_false(NetSession.is_private_ipv4("172.32.0.1"))

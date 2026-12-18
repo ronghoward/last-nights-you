@@ -916,3 +916,35 @@
 **Context**: CR7 release.
 
 ---
+
+## Interaction - run the game
+**Timestamp**: 2026-12-18T15:10:00Z
+**User Input**: "Run game"
+**AI Response**: Launched `godot --path .` (Godot 4.7.2, Metal). The game ran and was closed by the user (exit 0). Log warnings: MetalFX scale outside 0.33-1.0 from `_scale_rendering` (main.gd:594), Godot fell back to FSR 2; 2 ObjectDB instances leaked at exit. No change made.
+**Context**: Not a workflow stage.
+
+---
+
+## CR8 - Requirements Analysis (new change request)
+**Timestamp**: 2026-12-18T15:16:21Z
+**User Input**: "Can we make a chance so the co-op version auto discovers if there are any hosts on the network so that i don't have to share the IPv6 address"
+**AI Response**: Asked two questions in chat. Answers: approval mode "Auto-approve (Recommended)"; scope "Same network only (Recommended)". Wrote `inception/requirements/change-request-8.md` (L1-L9). Workflow plan: net + shell, single unit; User Stories, Application Design, Units, Functional/NFR/Infrastructure Design skipped (one new helper beside NetSession, the panel gains a list; no new game rules); Code Generation and Build and Test execute. Auto-approved per the user's choice.
+**Context**: CR8 INCEPTION - Requirements Analysis + Workflow Planning, auto-approved. Branch `cr8-lan-discovery`.
+
+---
+
+## CR8 - user question during Requirements
+**Timestamp**: 2026-12-18T15:17:00Z
+**User Input**: "When running a network game are the graphics rendered locally and only the position data sent over the network? Otherwise the graphics will suck"
+**AI Response**: Yes: each computer renders locally at its own settings; only small Protocol packets travel (player state, monster state, world events; the guest sends only its input). No change needed.
+**Context**: CR8, question answered; no scope change.
+
+---
+
+## CR8 - Code Generation + Build and Test (auto-approved)
+**Timestamp**: 2026-12-18T15:45:00Z
+**User Input**: (none; auto-approve chosen for CR8)
+**AI Response**: Plan `construction/plans/lan-discovery-code-generation-plan.md` executed, steps 1-7 checked. New `LanBeacon`; NetSession advertises while waiting for a guest and handles IPv6 / prefers private IPv4; CoopPanel lists found games. Found and fixed: the Co-op panel was never centred (zero-size root, pre-existing). Verification: GUT 150/150 (1239 asserts); coop_smoke auto-discovery (guest found 192.168.178.117:24611 and played the full story) and typed-address runs both exit 0; windowed screenshot correct. Exports not rebuilt (no release asked). Not verified: two physical computers, Windows firewall, exported macOS app's Local Network prompt.
+**Context**: CR8 CONSTRUCTION - Code Generation and Build and Test complete.
+
+---

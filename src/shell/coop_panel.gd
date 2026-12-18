@@ -3,7 +3,8 @@ extends Control
 ## The Host/Join overlay opened from the title's Co-op button (C1-C4). Main owns the
 ## NetSession and decides what happens after a connection; the panel only drives
 ## the session and reports its state: Host shows the address and port to share
-## (and the UPnP result, P3), Join connects to a typed address (C4), Cancel
+## (and the UPnP result, P3), Join connects to a typed address (C4) or to a game
+## found on the local network (CR8, L3-L7), Cancel
 ## backs out to the title (C2). A refused, unreachable or timed-out join is
 ## reported, and Main returns the player to the title (H3, H4, H6).
 
@@ -23,12 +24,17 @@ var cancel_button: Button
 var address_field: LineEdit
 var status_label: Label
 var copy_button: Button
+## CR8: the games found on the local network, one button each (L3).
+var found_list: VBoxContainer
+var found_status: Label
+var beacon: LanBeacon
 
 var _upnp_shown := false
 
 
 func _ready() -> void:
 	theme = UiKit.theme()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)  # fill the screen so the frame centres
 	var column := UiKit.column(12)
 	column.add_child(UiKit.label("Co-op", 46, UiKit.GOLD))
 	status_label = UiKit.label("Host a game, or join a friend.", 20, UiKit.MUTED)
@@ -49,6 +55,14 @@ func _ready() -> void:
 	join_button.custom_minimum_size = Vector2(150, 0)
 	join_row.add_child(join_button)
 	column.add_child(join_row)
+	column.add_child(UiKit.label("Games on your network", 20, UiKit.GOLD))
+	found_status = UiKit.label("Looking for games on your network...", 18, UiKit.MUTED)
+	found_status.name = "coop-found-status"
+	column.add_child(found_status)
+	found_list = VBoxContainer.new()
+	found_list.name = "coop-found-list"
+	found_list.add_theme_constant_override(&"separation", 8)
+	column.add_child(found_list)
 	copy_button = UiKit.button("coop-copy-button", "Copy the address", _on_copy)
 	copy_button.visible = false
 	column.add_child(copy_button)
@@ -58,6 +72,52 @@ func _ready() -> void:
 	if session:
 		session.joined.connect(func(_peer_id: int) -> void: connected.emit())
 		session.failed.connect(func(reason: String) -> void: failed.emit(reason))
+		_start_looking()
+
+
+## L3, L7: listen for hosts while the panel is open and nothing is started.
+func _start_looking() -> void:
+	beacon = LanBeacon.new()
+	beacon.name = "LanBeacon"
+	add_child(beacon)
+	beacon.hosts_changed.connect(_show_found)
+	if beacon.listen() != OK:
+		found_status.text = "Could not look for games on this network. Type your friend's address instead."
+
+
+func _stop_looking() -> void:
+	if beacon:
+		beacon.stop()
+	found_status.text = ""
+	found_status.visible = false
+
+
+## Rebuild the found-games buttons (L3, L5). Version mismatches are listed but
+## cannot be pressed.
+func _show_found() -> void:
+	for child in found_list.get_children():
+		found_list.remove_child(child)
+		child.queue_free()
+	if beacon == null or beacon.mode != LanBeacon.Mode.LISTEN:
+		return
+	var games := beacon.host_list()
+	found_status.text = "Looking for games on your network..." if games.is_empty() else ""
+	found_status.visible = games.is_empty()
+	for i in games.size():
+		var game: Dictionary = games[i]
+		var line := NetSession.join_line(game.address, game.port)
+		var text := "Join %s's game  (%s)" % [game.name, line]
+		if not game.version_ok:
+			text = "%s's game  (different version)" % game.name
+		var button := UiKit.button("coop-found-%d" % i, text, _join_found.bind(line))
+		button.disabled = not game.version_ok
+		found_list.add_child(button)
+
+
+## L6: a found game joins exactly as a typed address does.
+func _join_found(line: String) -> void:
+	address_field.text = line
+	_on_join()
 
 
 func _process(_delta: float) -> void:
@@ -68,8 +128,20 @@ func _process(_delta: float) -> void:
 
 
 ## C4/H6: an IP or host name, with an optional ":port". Empty or malformed is
-## refused before any connection is attempted.
+## refused before any connection is attempted. L8: also a bare IPv6 address or
+## "[IPv6]:port".
 static func address_ok(address: String) -> bool:
+	if address.begins_with("["):
+		var close_at := address.find("]")
+		if close_at < 0:
+			return false
+		var inside := address.substr(1, close_at - 1)
+		var rest := address.substr(close_at + 1)
+		if not (":" in inside and inside.is_valid_ip_address()):
+			return false
+		return rest == "" or (rest.begins_with(":") and rest.substr(1).is_valid_int())
+	if address.count(":") > 1:
+		return address.is_valid_ip_address()
 	var parts := address.split(":")
 	if parts.size() > 2:
 		return false
@@ -87,6 +159,7 @@ static func address_ok(address: String) -> bool:
 func _on_host() -> void:
 	if session == null:
 		return
+	_stop_looking()  # this computer is the one being found now
 	session.host(Store.settings.coop_port)
 	if session.state == NetSession.State.CLOSED:
 		return  # session.failed carries the reason; Main takes it from here
@@ -104,6 +177,7 @@ func _on_join() -> void:
 	if not address_ok(address):
 		_set_status("Type your friend's address first: an IP or a name, optionally with :port.")
 		return
+	_stop_looking()
 	session.join(address)
 	if session.state == NetSession.State.CLOSED:
 		return  # session.failed carries the reason
@@ -124,13 +198,13 @@ func _on_copy() -> void:
 
 func _refresh_host_status() -> void:
 	if session.upnp_ok:
-		_set_status("Hosting on %s:%d - your friend can join." % [session.external_address, session.port])
+		_set_status("Hosting on %s - friends on your network will see this game; others can join with the address." % NetSession.join_line(session.external_address, session.port))
 	else:
-		_set_status("Hosting on %s:%d - if your friend cannot join, forward UDP port %d to this computer." % [session.share_address(), session.port, session.port])
+		_set_status("Hosting on %s - friends on your network will see this game. From outside it, forward UDP port %d to this computer." % [_share_line(), session.port])
 
 
 func _share_line() -> String:
-	return "%s:%d" % [session.share_address(), session.port]
+	return NetSession.join_line(session.share_address(), session.port)
 
 
 func _set_status(text: String) -> void:

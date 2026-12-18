@@ -8,6 +8,8 @@ extends Node
 ## other's wait windows.
 ##   godot --headless --path . res://tools/coop_smoke.tscn -- role=host
 ##   godot --headless --path . res://tools/coop_smoke.tscn -- role=guest address=127.0.0.1
+## address=auto has the guest wait for the host's LAN announcement and press the
+## found game's button instead of typing an address (CR8, L3-L6).
 ## Each exits 0 when its side of the story completes, 1 when it does not or stalls.
 
 const TOTAL_TIMEOUT := 150.0
@@ -193,9 +195,26 @@ func _run_host() -> void:
 func _run_guest() -> void:
 	main._on_coop()
 	var panel: CoopPanel = main._coop_panel
-	panel.address_field.text = "%s:%s" % [options.address, options.port]
-	panel.join_button.pressed.emit()
-	_log("joining %s:%s" % [options.address, options.port])
+	if options.address == "auto":
+		# L3: wait for the host's announcement with our port, then press it (L6).
+		var wanted := ":%s" % options.port
+		if not await _wait_for(func() -> bool:
+				for child in panel.found_list.get_children():
+					if child is Button and (child as Button).text.contains(wanted + ")") and not (child as Button).disabled:
+						return true
+				return false, 15.0):
+			_fail("never found the host on the network")
+			return
+		for child in panel.found_list.get_children():
+			if (child as Button).text.contains(wanted + ")"):
+				_log("found: %s" % (child as Button).text)
+				(child as Button).pressed.emit()
+				break
+		_log("joining %s" % panel.address_field.text)
+	else:
+		panel.address_field.text = "%s:%s" % [options.address, options.port]
+		panel.join_button.pressed.emit()
+		_log("joining %s:%s" % [options.address, options.port])
 	if not await _wait_for(func() -> bool:
 			return main.session != null and main.session.state == NetSession.State.CONNECTED \
 					and main.title != null and main.title.is_in_coop(), 30.0):

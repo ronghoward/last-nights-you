@@ -67,3 +67,8 @@ two-process smoke test instead of single-process GUT, WELCOME field layout,
   in `Partner.push_state` drops the buffer (`Interpolator.clear()`) when a
   state older than the newest is seen, so the body re-converges on the night
   stream.
+## CR8 - finding games on the local network (2026-12-18)
+- `src/net/lan_beacon.gd` (`LanBeacon`): announcement packet ("LNYH", format 1, game/protocol version, port, name <= 32 bytes) with pure `encode`/`decode`/`record`/`prune`/`broadcast_targets`; ADVERTISE mode broadcasts once a second to 255.255.255.255 and each private /24; LISTEN mode binds UDP 24566, keeps `hosts`, expires after 3.5 s, emits `hosts_changed`.
+- `NetSession`: owns a LanBeacon while hosting, active only while LISTENING with no guest accepted; `split_address`, `join_line`, `best_local_address`, `is_private_ipv4` (IPv6-safe joining, private IPv4 shared first).
+- `CoopPanel`: "Games on your network" list of Join buttons (disabled with "different version" on a mismatch); looking stops on Host or Join; `address_ok` takes IPv6; panel fills the screen so it centres.
+- Tests: `tests/net/test_lan_beacon.gd` (round-trip property, malformed packets, expiry, version flag, targets, live loopback), `test_session.gd` and `test_coop_panel.gd` additions. `tools/coop_smoke.gd` guest accepts `address=auto`.

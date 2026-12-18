@@ -46,6 +46,7 @@ var _upnp_mutex: Mutex
 var _upnp_done := false
 var _upnp_applied := false
 var _upnp_result := {}
+var _beacon: LanBeacon
 
 
 ## Open a server on `port` and try to open the router port (H1, P2).
@@ -67,18 +68,22 @@ func host(open_port: int) -> void:
 	_mp.peer_packet.connect(_on_peer_packet)
 	_last_packet_millis = Time.get_ticks_msec()
 	_try_upnp()
+	# L1: tell the local network a game is waiting. Best effort: a failure only
+	# means nobody finds it automatically; the address still works.
+	_beacon = LanBeacon.new()
+	_beacon.name = "LanBeacon"
+	add_child(_beacon)
+	if _beacon.advertise(port) != OK:
+		push_warning("Could not announce the game on the local network")
 
 
 ## Connect to `address` (IP or host name, optional ":port") and say HELLO (H2).
 func join(address: String) -> void:
 	role = Role.GUEST
 	state = State.CONNECTING
-	var host_part := address
-	var guest_port := port
-	if ":" in address:
-		var parts := address.split(":")
-		host_part = parts[0]
-		guest_port = int(parts[1]) if parts.size() > 1 and parts[1].is_valid_int() else port
+	var target := split_address(address, port)
+	var host_part: String = target[0]
+	var guest_port: int = target[1]
 	_peer = ENetMultiplayerPeer.new()
 	var err := _peer.create_client(host_part, guest_port)
 	if err != OK:
@@ -99,6 +104,8 @@ func join(address: String) -> void:
 func close() -> void:
 	if state == State.CONNECTED:
 		send(Protocol.Kind.BYE, [0])
+	if _beacon:
+		_beacon.stop()  # L2: a closed session is no longer findable
 	if _peer:
 		_peer.close()
 	if _mp:
@@ -126,6 +133,14 @@ func _process(delta: float) -> void:
 			left.emit(peer_id)
 			close()
 			return
+	# L2: announce only while waiting for a guest (and again if the guest leaves
+	# and the host carries on listening, D1).
+	if _beacon and role == Role.HOST:
+		var waiting := state == State.LISTENING and not accepted
+		if waiting and _beacon.mode == LanBeacon.Mode.OFF:
+			_beacon.advertise(port)
+		elif not waiting and _beacon.mode != LanBeacon.Mode.OFF:
+			_beacon.stop()
 	# Pick up the UPnP result once the background thread has it (P2).
 	if _upnp_done and not _upnp_applied:
 		_upnp_applied = true
@@ -321,11 +336,67 @@ func _upnp_work(local_ip: String) -> void:
 
 
 func _local_address() -> String:
-	var addresses := IP.get_local_addresses()
-	for a in addresses:
-		if a is String and not a.begins_with("127.") and not a.begins_with("169.254."):
-			return a
+	return best_local_address(Array(IP.get_local_addresses()))
+
+
+## L9: the address a friend is most likely to reach: a private IPv4 (home
+## networks), then any other usable IPv4, then a global IPv6, else loopback.
+static func best_local_address(addresses: Array) -> String:
+	var other_ipv4 := ""
+	var ipv6 := ""
+	for a: Variant in addresses:
+		var address := str(a)
+		if is_private_ipv4(address):
+			return address
+		if address.is_valid_ip_address() and not ":" in address:
+			if other_ipv4 == "" and not address.begins_with("127.") and not address.begins_with("169.254."):
+				other_ipv4 = address
+		elif ":" in address and ipv6 == "":
+			var lower := address.to_lower()
+			if lower != "::1" and not lower.begins_with("fe80") and not "%" in lower:
+				ipv6 = address
+	if other_ipv4 != "":
+		return other_ipv4
+	if ipv6 != "":
+		return ipv6
 	return "127.0.0.1"
+
+
+static func is_private_ipv4(address: String) -> bool:
+	if not address.is_valid_ip_address() or ":" in address:
+		return false
+	var parts := address.split(".")
+	var a := int(parts[0])
+	var b := int(parts[1])
+	return a == 10 or (a == 192 and b == 168) or (a == 172 and b >= 16 and b <= 31)
+
+
+## L8: [host, port] from "host", "host:port", a bare IPv6 address or
+## "[IPv6]:port". A missing or unreadable port gives `default_port`.
+static func split_address(address: String, default_port: int) -> Array:
+	var text := address.strip_edges()
+	if text.begins_with("["):
+		var close_at := text.find("]")
+		if close_at < 0:
+			return [text.substr(1), default_port]
+		var host_part := text.substr(1, close_at - 1)
+		var rest := text.substr(close_at + 1)
+		if rest.begins_with(":") and rest.substr(1).is_valid_int():
+			return [host_part, int(rest.substr(1))]
+		return [host_part, default_port]
+	if text.count(":") > 1:
+		return [text, default_port]  # a bare IPv6 address has no port
+	if ":" in text:
+		var parts := text.split(":")
+		return [parts[0], int(parts[1]) if parts[1].is_valid_int() else default_port]
+	return [text, default_port]
+
+
+## "address:port", with IPv6 in brackets so it can be typed back in (L9).
+static func join_line(address: String, at_port: int) -> String:
+	if ":" in address:
+		return "[%s]:%d" % [address, at_port]
+	return "%s:%d" % [address, at_port]
 
 
 ## The address to share with a friend: the UPnP external address once it is

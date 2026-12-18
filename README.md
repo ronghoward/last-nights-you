@@ -19,6 +19,9 @@ Dig up the keys. Leave through the Waking Door. But each night you escape, **tha
 | Map | Tab | Back |
 | Pause | Esc | Start |
 
+## Co-op
+One player picks **Co-op > Host a game**. On the same network, the other opens **Co-op** and presses the game under *Games on your network*. From elsewhere, type the host's address (`192.168.1.20:24567`, or `[IPv6]:port`); the host may need to forward UDP port 24567. The game uses UDP port 24566 to find games, so allow it if the firewall asks.
+
 ## Tips
 - Your map shows every route you have taken. Plan tonight's with tomorrow in mind.
 - Past selves face the way *you* faced, even when walking backwards.
