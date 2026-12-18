@@ -980,3 +980,11 @@
 **Context**: CR9 CONSTRUCTION - Code Generation and Build and Test complete.
 
 ---
+
+## CR9 - release v2.5.0
+**Timestamp**: 2026-12-18T16:45:00Z
+**User Input**: "push a new version"
+**AI Response**: Bumped project.godot and export presets to 2.5.0. Exported macOS zip (61 MB; bundle 2.5.0, signature valid, boots headless exit 0) and Windows exe (110 MB). Merged cr9-independent-coop into main (fast-forward), tagged v2.5.0, pushed, published the GitHub release with both builds. Not committed: claude-qwen4.sh, claude-qwen4-omlx.sh, kill-ollama.sh.
+**Context**: CR9 release.
+
+---
