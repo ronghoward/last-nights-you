@@ -58,6 +58,8 @@ static func all() -> Dictionary[StringName, AudioStreamWAV]:
 	made[&"claw_scrape"] = _wav(_claw_scrape(rng), true)
 	made[&"monster_breath"] = _wav(_monster_breath(rng), true)
 	made[&"joint_crack"] = _wav(_joint_crack(rng))
+	made[&"roar"] = _wav(_roar(rng))
+	made[&"sniff"] = _wav(_sniff(rng))
 	return made
 
 
@@ -449,6 +451,46 @@ static func _monster_breath(rng: RandomNumberGenerator) -> PackedFloat32Array:
 		var out_breath := 0.7 * pow(maxf(0.0, sin(TAU * phase + PI)), 2.0)
 		var rattle := (rng.randf_range(-1.0, 1.0) * NOISE - chest) * 0.4 * in_breath
 		out[i] = (low * (in_breath + out_breath) + rattle) * 1.5
+	return out
+
+
+## The roar in your face: a chest-deep growl torn by a fast flutter in the
+## throat, a hoarse scream over it, and breath all the way through.
+static func _roar(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var out := _buffer(2.3)
+	var k_air := _k(0.55)
+	var k_chest := _k(0.12)
+	var growl := 0.0
+	var tear := 0.0
+	var air := 0.0
+	var chest := 0.0
+	for i in out.size():
+		var t := float(i) / RATE
+		var whole := float(i) / out.size()
+		var swell := minf(1.0, t * 9.0) * pow(1.0 - whole, 0.7)
+		var pitch := 62.0 + 46.0 * minf(1.0, t * 4.0) - 34.0 * whole + 5.0 * sin(TAU * 5.3 * t)
+		growl += TAU * pitch / RATE
+		tear += TAU * (pitch * 6.1 + 60.0 * sin(growl * 0.5)) / RATE
+		var hiss := rng.randf_range(-1.0, 1.0) * NOISE
+		air += (hiss - air) * k_air
+		chest += (hiss - chest) * k_chest
+		var flutter := 0.55 + 0.45 * sin(TAU * (27.0 + 6.0 * whole) * t)
+		var throat := sin(growl + 1.9 * sin(growl * 0.5)) * 0.6 + sin(growl * 2.0 + 1.2 * sin(growl)) * 0.35
+		var scream := sin(tear + 2.2 * sin(growl * 2.0)) * 0.3 * minf(1.0, t * 3.0)
+		out[i] = clampf((throat + scream * flutter + air * 0.75 * flutter + chest * 1.5) * swell * 1.35, -0.98, 0.98)
+	return out
+
+
+## Two short wet pulls of air through no nose at all.
+static func _sniff(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var out := _buffer(0.62)
+	var low := 0.0
+	var k := _k(0.45)
+	for i in out.size():
+		var t := float(i) / RATE
+		low += (rng.randf_range(-1.0, 1.0) * NOISE - low) * k
+		var pull := pow(maxf(0.0, sin(PI * clampf(t / 0.2, 0.0, 1.0))), 1.5) + 0.8 * pow(maxf(0.0, sin(PI * clampf((t - 0.28) / 0.3, 0.0, 1.0))), 1.5)
+		out[i] = low * pull * (0.8 + 0.2 * sin(TAU * 43.0 * t)) * 1.5
 	return out
 
 

@@ -632,6 +632,8 @@ func _update_monster_remote(delta: float) -> void:
 			tall.yaw = state.yaw
 			tall.rotation.y = tall.yaw
 			tall.body.moved = tall.position.distance_to(before)
+	tall.body.focus_point = _monster_focus()
+	tall.fold()
 	if not _greeted:
 		_greeted = true
 		_say(&"greet", {"floor": HouseLayout.level_at(player.position.y) + 1, "count": keys_left()}, true)
@@ -670,7 +672,7 @@ func _update_coop_net(delta: float) -> void:
 		_monster_in -= delta
 		if _monster_in <= 0.0:
 			_monster_in = MONSTER_RATE
-			session.send(Protocol.Kind.MONSTER_STATE, [time, tall.position, tall.yaw, int(tall.brain.state), tall.body.mouth])
+			session.send(Protocol.Kind.MONSTER_STATE, [time, tall.position, tall.yaw, int(tall.brain.state) | (tall.body.pose_code() << 4), tall.body.mouth])
 
 
 ## Says a line from a category, if it is time to talk.
@@ -852,22 +854,20 @@ func _on_monster_state(fields: Array) -> void:
 	tall.rotation.y = yaw
 	tall.present = true
 	tall.visible = true
-	_guest_monster_state = int(fields[3])
-	tall.body.stance = monster_stance(_guest_monster_state)
+	_guest_monster_state = int(fields[3]) & 15
+	tall.body.apply_pose_code(int(fields[3]) >> 4)
 	tall.body.mouth = float(fields[4])
 
 
-## The guest's stance for a brain state carried in MONSTER_STATE.
-static func monster_stance(state: int) -> StringName:
-	match state:
-		MonsterBrain.State.LISTEN, MonsterBrain.State.FROZEN:
-			return &"listen"
-		MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF:
-			return &"run"
-		MonsterBrain.State.STALK, MonsterBrain.State.AMBUSH, MonsterBrain.State.INVESTIGATE, MonsterBrain.State.SEARCH:
-			return &"stalk"
-		_:
-			return &"stand"
+## Who the guest's Tall One looks at: the nearer of the two players while it
+## hunts, nobody otherwise.
+func _monster_focus() -> Vector3:
+	if _guest_monster_state not in [MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF, MonsterBrain.State.STALK, MonsterBrain.State.FROZEN]:
+		return Vector3.INF
+	var eye := player.camera.global_position
+	if partner != null and partner.global_position.distance_to(tall.position) < player.global_position.distance_to(tall.position):
+		eye = partner.global_position + Vector3(0, 1.6, 0)
+	return eye
 
 
 ## The guest's actions (A2, A4): dig a key free, or go into a hideout.

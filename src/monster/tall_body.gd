@@ -1,683 +1,762 @@
 class_name TallBody
 extends Node3D
-## The Tall One's body: three metres of grey skin over bone, arms so long the
-## claws drag on the floor, and a small eyeless head split by a vertical slit
-## that opens sideways. Everything here is generated; nothing is imported.
-## Faces +Z. Its owner sets `stance`, `mouth`, `focus_point` and `moved`.
+## The Tall One's body: the model in model/monster.glb (three metres of grey skin
+## over bone, hollow eyes and a grin that never closes), moved entirely by code.
+## Feet, and hands when they carry weight, are planted in the world: they stay
+## where they land and lift to step, so it never slides. Spine, head, arms and
+## the idle acts are layered on top. Faces +Z. Its owner sets `stance`, `mouth`
+## and `focus_point`, and may start an act.
 
-const HIP := 1.9
-const SPINE := 0.64
-const NECK := 0.27
-const SHOULDER := 0.34
-const UPPER_ARM := 1.05
-const FOREARM := 1.10
-const THIGH := 0.95
-const SHIN := 1.0
-const ANKLE := 0.1
-## Head radii: narrow, tall, slightly too small for the body.
-const HEAD := Vector3(0.11, 0.15, 0.13)
-## Needle teeth along the slit; half that on plain graphics.
-const TEETH := 30
-## How the stances hold the body: hip height, spine lean, where the wrists
-## hang (x out, y up, z forward), stride length.
-const STANCES := {
-	&"stand": [1.8, 0.42, Vector3(0.5, 0.46, 0.34), 1.5],
-	&"listen": [1.84, 0.34, Vector3(0.52, 0.5, 0.26), 1.5],
-	&"stalk": [1.5, 0.85, Vector3(0.46, 0.5, 0.78), 1.1],
-	&"run": [1.42, 1.12, Vector3(0.42, 0.34, 0.95), 2.2],
-	&"scare": [1.72, 0.5, Vector3(0.6, 2.25, 0.95), 1.5],
-	# Folded into a duct on elbows and knees (it is also scaled down to fit).
-	&"crawl": [0.95, 1.45, Vector3(0.38, 0.35, 1.25), 1.0],
-	# Up a ladder or net: upright, close to the wall, the arms taking turns
-	# high above the head (the climb cycle swings them).
-	&"climb": [1.55, 0.3, Vector3(0.42, 1.5, 0.5), 1.6],
-	# Down through a gap: knees bent high, arms out front, the claws spread.
-	&"drop": [1.15, 0.95, Vector3(0.55, 0.55, 1.0), 1.3],
-	# Under a lintel or hatch: hips low, the head and shoulders tipped through.
-	&"duck": [1.25, 1.0, Vector3(0.48, 0.5, 0.72), 1.4],
-	# Over a hideout: the chest low and flat, the claws on the lid.
-	&"check": [1.3, 1.15, Vector3(0.5, 0.62, 0.88), 0.8],
+## Something worth a sound: &"step", &"crack", &"sniff" or &"scrape".
+signal beat(kind: StringName)
+
+const MODEL := "res://src/monster/model/monster.glb"
+## Every stance, in the order they travel to a co-op guest.
+const STANCE_IDS: Array[StringName] = [&"stand", &"listen", &"stalk", &"run", &"scare", &"crawl", &"climb", &"drop", &"duck", &"check"]
+## Idle acts and how long each lasts. The order travels to a co-op guest too.
+const ACT_IDS: Array[StringName] = [&"", &"sniff", &"peek", &"twitch", &"stretch", &"scratch"]
+const ACT_TIME := {&"sniff": 3.8, &"peek": 3.4, &"twitch": 1.6, &"stretch": 3.6, &"scratch": 3.6}
+
+## How each stance holds and moves the body.
+## hip: hip height. lean: how far the chest tips forward. back: hips behind the middle.
+## cycle: metres per full stride. duty: share of the stride a foot is down. lift: step height.
+## quad: 1 when the hands carry weight. arm: wrist from shoulder (out, up, forward).
+## dir / palm: where the fingers point and the palm faces (out, up, forward).
+const HOLD := {
+	&"stand": {"hip": 1.5, "lean": 0.34, "back": 0.08, "cycle": 1.75, "duty": 0.63, "lift": 0.2, "quad": 0.0,
+		"arm": Vector3(0.1, -0.97, 0.08), "dir": Vector3(0.0, -1.0, 0.2), "palm": Vector3(-1.0, 0.0, 0.3)},
+	&"listen": {"hip": 1.54, "lean": 0.22, "back": 0.05, "cycle": 1.6, "duty": 0.65, "lift": 0.16, "quad": 0.0,
+		"arm": Vector3(0.16, -0.95, 0.02), "dir": Vector3(0.1, -1.0, 0.2), "palm": Vector3(-1.0, 0.0, 0.3)},
+	&"stalk": {"hip": 1.27, "lean": 0.78, "back": 0.22, "cycle": 1.5, "duty": 0.7, "lift": 0.3, "quad": 0.0,
+		"arm": Vector3(0.05, -0.66, 0.46), "dir": Vector3(0.0, -0.5, 0.9), "palm": Vector3(-0.2, -0.9, -0.5)},
+	&"run": {"hip": 1.36, "lean": 0.62, "back": 0.1, "cycle": 3.3, "duty": 0.36, "lift": 0.36, "quad": 0.0,
+		"arm": Vector3(-0.02, -0.38, 0.78), "dir": Vector3(0.0, 0.1, 1.0), "palm": Vector3(-0.3, -1.0, 0.1)},
+	&"gallop": {"hip": 1.1, "lean": 1.78, "back": 0.4, "cycle": 2.8, "duty": 0.31, "lift": 0.28, "quad": 1.0,
+		"arm": Vector3(0.0, -0.9, 0.2), "dir": Vector3(0.1, -0.15, 1.0), "palm": Vector3(0.0, -1.0, -0.15)},
+	&"crawl": {"hip": 1.02, "lean": 1.7, "back": 0.4, "cycle": 1.3, "duty": 0.62, "lift": 0.12, "quad": 1.0,
+		"arm": Vector3(0.0, -0.9, 0.2), "dir": Vector3(0.1, -0.15, 1.0), "palm": Vector3(0.0, -1.0, -0.15)},
+	&"climb": {"hip": 1.42, "lean": 0.14, "back": 0.02, "cycle": 1.3, "duty": 0.62, "lift": 0.16, "quad": 1.0,
+		"arm": Vector3(0.0, 0.5, 0.4), "dir": Vector3(0.0, 1.0, 0.25), "palm": Vector3(0.0, -0.2, 1.0)},
+	&"drop": {"hip": 1.3, "lean": 0.45, "back": 0.1, "cycle": 1.5, "duty": 0.6, "lift": 0.1, "quad": 0.0,
+		"arm": Vector3(0.5, 0.25, 0.5), "dir": Vector3(0.4, 0.6, 0.7), "palm": Vector3(0.0, -0.4, 1.0)},
+	&"duck": {"hip": 0.92, "lean": 1.05, "back": 0.25, "cycle": 1.4, "duty": 0.66, "lift": 0.14, "quad": 0.0,
+		"arm": Vector3(0.2, -0.72, 0.35), "dir": Vector3(0.1, -0.5, 0.9), "palm": Vector3(0.0, -1.0, -0.3)},
+	&"check": {"hip": 1.12, "lean": 1.0, "back": 0.3, "cycle": 1.3, "duty": 0.68, "lift": 0.14, "quad": 0.0,
+		"arm": Vector3(0.02, -0.5, 0.62), "dir": Vector3(0.0, -0.45, 0.9), "palm": Vector3(0.0, -0.95, -0.3)},
+	&"scare": {"hip": 1.5, "lean": 0.45, "back": 0.1, "cycle": 1.5, "duty": 0.65, "lift": 0.14, "quad": 0.0,
+		"arm": Vector3(0.0, 0.02, 0.8), "dir": Vector3(-0.15, 0.25, 1.0), "palm": Vector3(-1.0, 0.0, 0.1)},
 }
+## When each limb lands in the stride: feet, then hands.
+const WALK_BEAT: Array[float] = [0.0, 0.5, 0.5, 0.0]
+const GALLOP_BEAT: Array[float] = [0.0, 0.13, 0.5, 0.63]
+## It goes down on all fours this close to whoever it chases.
+const DOWN_AT := 6.5
+const UPRIGHT_FOR := 0.9
+const BALL := 0.095
+const TELEPORT := 1.5
 
-static var _skin: ShaderMaterial
-static var _claw: StandardMaterial3D
-static var _bone: StandardMaterial3D
-static var _throat: StandardMaterial3D
-static var _spit: StandardMaterial3D
-static var _meshes: Dictionary[StringName, Mesh] = {}
-
-## &"stand", &"listen", &"stalk", &"run" or &"scare".
+## One of STANCE_IDS.
 var stance := &"stand"
-## 0 to 1: how far the slit opens (0.1 trembles, 0.4 chasing, 1 jumpscare).
+## 0 to 1: how far the jaw opens (0.1 trembles, 0.4 chasing, 1 roaring).
 var mouth := 0.0
 ## Where it turns its head, or INF.
 var focus_point := Vector3.INF
-## Metres walked this frame, for the stride.
+## Metres walked this frame; only needed when nobody moves the node itself.
 var moved := 0.0
-
-var _hips := Node3D.new()
-var _spine := Node3D.new()
-var _chest := Node3D.new()
-var _neck := Node3D.new()
-var _head := Node3D.new()
-var _torso: MeshInstance3D
-var _jaws: Array[Node3D] = []
-var _teeth: Array[MultiMeshInstance3D] = []
-var _drool: Array[Node3D] = []
-var _legs: Array[Node3D] = []
-var _knees: Array[Node3D] = []
-var _ankles: Array[Node3D] = []
-var _arms: Array[Node3D] = []
-var _elbows: Array[Node3D] = []
-var _wrists: Array[Node3D] = []
-var _fingers: Array[Node3D] = []
-
-## Plain graphics (Store's Detailed off): fewer rings per tube and half the
-## teeth, so the body costs about 8k triangles instead of 40k. The relief
-## stays in the shader, so it still reads as sinew from a distance.
+## World points its hands close on, left then right (the catch). Empty: none.
+var grab := PackedVector3Array()
+## The act it is doing now, and which side it favours (-1 or 1).
+var act := &""
+var act_side := 1.0
+## Plain graphics (Store's Detailed off) use lighter versions of the model.
 var detailed := true
 
+
+## A foot or hand that can carry weight.
+class Limb:
+	var side := 1.0
+	var hand := false
+	var at := Vector3.ZERO
+	var from := Vector3.ZERO
+	## 0 to 1 while it is in the air, -1 while planted.
+	var swing := -1.0
+	var facing := 0.0
+	var heel := 0.0
+	var last_phase := 0.0
+
+
+var _skeleton: Skeleton3D
+var _bone: Dictionary[StringName, int] = {}
+var _rest: Array[Transform3D] = []
+var _now: Array[Transform3D] = []
+var _parent := PackedInt32Array()
+var _fingers: Array[Dictionary] = []
+var _limbs: Array[Limb] = []
+var _leg := Vector3.ZERO
+var _arm := Vector2.ZERO
+var _hock := Vector3.ZERO
+
+var _hold: Dictionary = {}
 var _time := 0.0
 var _phase := 0.0
-var _open := 0.0
-var _hip_height := 1.8
-var _lean := 0.42
-var _wrist := Vector3(0.5, 0.46, 0.34)
+var _speed := 0.0
 var _walking := 0.0
+var _heading := Vector3.ZERO
+var _last_at := Vector3.INF
+var _sink := 0.0
 var _breath := 0.0
-var _listen := 0.0
-## Head twitches: a sudden snap to a new angle, held, then eased back.
-var _snap_at := 0.0
+var _open := 0.05
+var _run_for := 0.0
+var _down := false
+var _hand_at: Array[Vector3] = [Vector3(-0.35, 1.3, 0.1), Vector3(0.35, 1.3, 0.1)]
+var _hand_dir: Array[Vector3] = [Vector3.DOWN, Vector3.DOWN]
+var _hand_palm: Array[Vector3] = [Vector3.RIGHT, Vector3.LEFT]
+var _curl: Array[float] = [0.4, 0.4]
+var _look := Vector3.ZERO
+var _act_time := 0.0
+var _act_beat := 0
+var _ease_in := 0.0
+## What each hand can touch: {point, normal} in the world, or empty.
+var _wall: Array[Dictionary] = [{}, {}]
+var _touch: Array[float] = [0.0, 0.0]
+var _wall_side := 0
+var _scraped := 0.0
+var _snap_at := 2.0
 var _snap := Vector3.ZERO
 var _snap_until := 0.0
 
 
-static func skin() -> ShaderMaterial:
-	if _skin == null:
-		_skin = ShaderMaterial.new()
-		_skin.shader = preload("res://src/monster/skin.gdshader")
-	return _skin
-
-
-static func claw_material() -> StandardMaterial3D:
-	if _claw == null:
-		_claw = StandardMaterial3D.new()
-		_claw.albedo_color = Color(0.07, 0.06, 0.05)
-		_claw.roughness = 0.28
-		_claw.clearcoat_enabled = true
-		_claw.clearcoat = 0.6
-		_claw.clearcoat_roughness = 0.2
-	return _claw
-
-
 func _init() -> void:
 	detailed = Store.settings.detailed
+	_hold = (HOLD[&"stand"] as Dictionary).duplicate()
 	_build()
 
 
-## Swaps the meshes when the detail setting changes mid-session.
 func _ready() -> void:
-	if detailed != Store.settings.detailed:
-		detailed = Store.settings.detailed
-		_rebuild()
-
-
-func _rebuild() -> void:
-	for child in get_children():
-		child.queue_free()
-	_hips = Node3D.new()
-	_spine = Node3D.new()
-	_chest = Node3D.new()
-	_neck = Node3D.new()
-	_head = Node3D.new()
-	_jaws = []
-	_teeth = []
-	_drool = []
-	_legs = []
-	_knees = []
-	_ankles = []
-	_arms = []
-	_elbows = []
-	_wrists = []
-	_fingers = []
-	_build()
+	detailed = Store.settings.detailed
+	_set_detail()
+	_plant_all()
 
 
 func _build() -> void:
-	add_child(_hips)
-	_hips.position.y = HIP
-	_hips.add_child(_spine)
-	_torso = _part(&"torso", _spine)
-	_spine.add_child(_chest)
-	_chest.position = Vector3(0, SPINE, 0)
-	_part(&"yoke", _chest)
-	_chest.add_child(_neck)
-	_neck.position = Vector3(0, 0.03, 0.02)
-	_part(&"neck", _neck)
-	_neck.add_child(_head)
-	_head.position = Vector3(0, NECK, 0.03)
-	_build_head()
-	for side: float in [-1.0, 1.0]:
-		var leg := _joint(_hips, Vector3(side * 0.13, -0.02, 0))
-		_part(&"thigh", leg)
-		var knee := _joint(leg, Vector3(0, -THIGH, 0))
-		_part(&"shin", knee)
-		var ankle := _joint(knee, Vector3(0, -SHIN, 0))
-		_part(&"foot", ankle)
-		_legs.append(leg)
-		_knees.append(knee)
-		_ankles.append(ankle)
-
-		var arm := _joint(_chest, Vector3(side * SHOULDER, -0.04, -0.01))
-		_part(&"upper_arm", arm)
-		var elbow := _joint(arm, Vector3(0, -UPPER_ARM, 0))
-		_part(&"forearm", elbow)
-		var wrist := _joint(elbow, Vector3(0, -FOREARM, 0))
-		_part(&"palm", wrist)
-		for i in 3:
-			var finger := _joint(wrist, Vector3((i - 1) * 0.026 * side, -0.115, 0.004 * absf(i - 1)))
-			finger.rotation.z = (i - 1) * 0.08 * side
-			_part(&"finger", finger)
-			var tip := _joint(finger, Vector3(0, -0.13, 0))
-			var nail := MeshInstance3D.new()
-			nail.mesh = _mesh(&"claw")
-			nail.layers = HouseBuilder.MOVING_LAYER
-			tip.add_child(nail)
-			_fingers.append(finger)
-			_fingers.append(tip)
-		_arms.append(arm)
-		_elbows.append(elbow)
-		_wrists.append(wrist)
-
-
-## The head: two halves hinged at the back, a wet dark throat between them.
-func _build_head() -> void:
-	if _throat == null:
-		_throat = StandardMaterial3D.new()
-		_throat.albedo_color = Color(0.06, 0.005, 0.008)
-		_throat.roughness = 0.12
-		_throat.clearcoat_enabled = true
-		_throat.clearcoat = 1.0
-	var throat := MeshInstance3D.new()
-	var ball := SphereMesh.new()
-	ball.radius = 0.06
-	ball.height = 0.12
-	ball.material = _throat
-	throat.mesh = ball
-	throat.scale = Vector3(0.45, 1.6, 0.9)
-	throat.position = Vector3(0, 0.12, -0.04)
-	throat.layers = HouseBuilder.MOVING_LAYER
-	_head.add_child(throat)
-	var hinge := Vector3(0, 0.13, 0.03 - HEAD.z * 0.85)
-	for side: float in [-1.0, 1.0]:
-		var jaw := Node3D.new()
-		jaw.position = hinge
-		_head.add_child(jaw)
-		var half := MeshInstance3D.new()
-		half.mesh = _mesh(&"head_right" if side > 0.0 else &"head_left")
-		half.position = Vector3(side * 0.0022, 0, HEAD.z * 0.85)
-		half.layers = HouseBuilder.MOVING_LAYER
-		jaw.add_child(half)
-		_jaws.append(jaw)
-		var teeth := _make_teeth(side)
-		half.add_child(teeth)
-		_teeth.append(teeth)
-	_build_drool()
-
-
-## Needle teeth along the front edge of each half, pointing across the slit.
-func _make_teeth(side: float) -> MultiMeshInstance3D:
-	if _bone == null:
-		_bone = StandardMaterial3D.new()
-		_bone.albedo_color = Color(0.78, 0.72, 0.58)
-		_bone.roughness = 0.3
-	var tooth := CylinderMesh.new()
-	tooth.top_radius = 0.0004
-	tooth.bottom_radius = 0.0042
-	tooth.height = 1.0
-	tooth.radial_segments = 6
-	tooth.rings = 1
-	tooth.material = _bone
-	var many := MultiMesh.new()
-	many.transform_format = MultiMesh.TRANSFORM_3D
-	many.mesh = tooth
-	many.instance_count = TEETH if detailed else TEETH / 2
-	var shown := MultiMeshInstance3D.new()
-	shown.multimesh = many
-	shown.layers = HouseBuilder.MOVING_LAYER
-	shown.set_meta(&"side", side)
-	return shown
-
-
-func _place_teeth(shown: MultiMeshInstance3D, open: float) -> void:
-	var side: float = shown.get_meta(&"side")
-	var grow := smoothstep(0.03, 0.35, open)
-	shown.visible = grow > 0.0
-	if not shown.visible:
-		return
-	var count: int = shown.multimesh.instance_count
-	for i in count:
-		var inner := i >= count * 3 / 5
-		var place := float(i - count * 3 / 5) / float(count - count * 3 / 5) if inner else float(i) / float(count * 3 / 5)
-		var tilt := lerpf(0.2, 0.86, place) * PI
-		var edge := _head_point(Vector3(0.0, cos(tilt), sin(tilt)))
-		var ragged := 0.7 + 0.6 * absf(sin(i * 12.9898) * 43.7 - floorf(sin(i * 12.9898) * 43.7))
-		var length := (0.024 if inner else 0.036) * ragged * grow
-		var dir := Vector3(-side, 0.25 * sin(i * 2.7), -0.3).normalized()
-		var root := edge + Vector3(side * 0.003, 0, -(0.022 if inner else 0.006))
-		var across := dir.cross(Vector3.UP).normalized()
-		var basis := Basis(across, dir * length, across.cross(dir))
-		shown.multimesh.set_instance_transform(i, Transform3D(basis, root + dir * length * 0.4))
-
-
-## Strings of spit across the slit, stretching as it opens.
-func _build_drool() -> void:
-	if _spit == null:
-		_spit = StandardMaterial3D.new()
-		_spit.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_spit.albedo_color = Color(0.86, 0.8, 0.76, 0.55)
-		_spit.roughness = 0.04
-		_spit.clearcoat_enabled = true
-		_spit.clearcoat = 1.0
-		_spit.rim_enabled = true
-		_spit.rim = 0.6
-	for spot: Vector3 in [Vector3(0, -0.55, 0.83), Vector3(0, -0.2, 0.98), Vector3(0, -0.85, 0.52)]:
-		var strand := Node3D.new()
-		strand.position = Vector3(0, 0.13, 0.03) + _head_point(spot.normalized())
-		var mesh := MeshInstance3D.new()
-		mesh.mesh = _tube(PackedVector3Array([Vector3(0, 0.003, 0), Vector3(0, -0.05, 0.003), Vector3(0, -0.12, 0.0), Vector3(0, -0.2, -0.003), Vector3(0, -0.23, 0)]),
-			PackedVector2Array([Vector2(0.003, 0.003), Vector2(0.0013, 0.0013), Vector2(0.001, 0.001), Vector2(0.0018, 0.0018), Vector2(0.004, 0.004)]))
-		mesh.material_override = _spit
+	var model: Node = (load(MODEL) as PackedScene).instantiate()
+	add_child(model)
+	_skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		mesh.layers = HouseBuilder.MOVING_LAYER
-		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		strand.add_child(mesh)
-		strand.set_meta(&"phase", spot.y * 13.0)
-		_head.add_child(strand)
-		_drool.append(strand)
+		mesh.extra_cull_margin = 1.5
+		_dress(mesh)
+	_set_detail()
+	for i in _skeleton.get_bone_count():
+		# Importers may write "thigh.L" as "thigh_L".
+		_bone[StringName(_skeleton.get_bone_name(i).replace(".", "_"))] = i
+		_parent.append(_skeleton.get_bone_parent(i))
+		_rest.append(_skeleton.get_bone_global_rest(i))
+	_now = _rest.duplicate()
+	var hip := _at(&"thigh_L")
+	var knee := _at(&"shin_L")
+	var hock := _at(&"foot_L")
+	_hock = hock - _ball_rest(1.0)
+	_leg = Vector3(hip.distance_to(knee), knee.distance_to(hock), _hock.length())
+	_arm = Vector2(_at(&"upper_arm_L").distance_to(_at(&"forearm_L")), _at(&"forearm_L").distance_to(_at(&"hand_L")))
+	for i in 4:
+		var limb := Limb.new()
+		limb.side = -1.0 if i % 2 == 0 else 1.0
+		limb.hand = i >= 2
+		_limbs.append(limb)
+	for side: float in [-1.0, 1.0]:
+		var axis := _finger_dir(side).cross(Vector3.BACK).normalized()
+		for finger: String in ["finger1", "finger2", "finger3", "thumb"]:
+			for joint in 3:
+				var bone: int = _bone[StringName("%s_%d%s" % [finger, joint + 1, _suffix(side)])]
+				_fingers.append({"bone": bone, "side": 0 if side < 0.0 else 1, "joint": joint, "thumb": finger == "thumb",
+					"rest": _skeleton.get_bone_rest(bone).basis.get_rotation_quaternion(),
+					"axis": (_rest[bone].basis.orthonormalized().inverse() * axis).normalized()})
 
+
+## Godot takes the paint on teeth and claws only when told to, and the skin was
+## made for a darker studio than the pit.
+func _dress(mesh: MeshInstance3D) -> void:
+	var material := mesh.mesh.surface_get_material(0) as BaseMaterial3D
+	if material == null:
+		return
+	if material.albedo_texture != null:
+		material.albedo_color = Color(0.6, 0.59, 0.575)
+		material.roughness = 0.7
+		material.metallic_specular = 0.25
+	else:
+		material.vertex_color_use_as_albedo = true
+		material.albedo_color = Color(0.74, 0.69, 0.58) if String(mesh.name).begins_with("Teeth") else Color.WHITE
+
+
+func _set_detail() -> void:
+	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		mesh.lod_bias = 1.0 if detailed else 0.3
+
+
+static func _suffix(side: float) -> String:
+	return "_R" if side < 0.0 else "_L"
+
+
+func _at(bone: StringName) -> Vector3:
+	return _rest[_bone[bone]].origin
+
+
+## The ball of the foot in the model's own pose: where the toes meet.
+func _ball_rest(side: float) -> Vector3:
+	return Vector3(side * 0.232, BALL, 0.0)
+
+
+func _finger_dir(side: float) -> Vector3:
+	return (_at(StringName("finger2_1" + _suffix(side))) - _at(StringName("hand" + _suffix(side)))).normalized()
+
+
+# --- What its owner can ask ------------------------------------------------
+
+## Starts an idle act. `side` is the hand it uses or the way it leans.
+func start_act(id: StringName, side := 1.0) -> void:
+	if not ACT_TIME.has(id):
+		return
+	act = id
+	act_side = -1.0 if side < 0.0 else 1.0
+	_act_time = 0.0
+	_act_beat = 0
+
+
+## Lets go of the act; the body eases back by itself.
+func stop_act() -> void:
+	act = &""
+
+
+## The side with a wall in reach (-1 or 1), or 0.
+func wall_side() -> float:
+	if not _wall[0].is_empty() and (_wall[1].is_empty() or act_side < 0.0):
+		return -1.0
+	return 0.0 if _wall[1].is_empty() else 1.0
+
+
+## True while the hands carry its weight.
+func is_down() -> bool:
+	return _down or stance == &"crawl"
+
+
+## Stance and act in one number (0 to 255), for the co-op wire.
+func pose_code() -> int:
+	return maxi(0, STANCE_IDS.find(stance)) + 16 * maxi(0, ACT_IDS.find(act)) + (128 if act_side < 0.0 else 0)
+
+
+func apply_pose_code(code: int) -> void:
+	stance = STANCE_IDS[mini(code & 15, STANCE_IDS.size() - 1)]
+	var wanted := ACT_IDS[mini((code >> 4) & 7, ACT_IDS.size() - 1)]
+	if wanted == &"":
+		stop_act()
+	elif wanted != act:
+		start_act(wanted, -1.0 if code & 128 else 1.0)
+
+
+## The middle of the head, in world space.
+func head_position() -> Vector3:
+	var head: int = _bone[&"head"]
+	return global_transform * (_now[head] * (_rest[head].affine_inverse() * Vector3(0, 2.72, 0.1)))
+
+
+# --- Every frame -----------------------------------------------------------
 
 func _process(delta: float) -> void:
 	animate(delta)
 
 
-## Moves every joint for this frame from `stance`, `mouth`, `focus_point` and `moved`.
+## Feels for a wall beside each shoulder, one side per tick.
+func _physics_process(_delta: float) -> void:
+	_wall_side = 1 - _wall_side
+	_wall[_wall_side] = {}
+	if not is_visible_in_tree() or stance not in [&"stand", &"listen", &"stalk"]:
+		return
+	var out := global_basis.x.normalized() * (-1.0 if _wall_side == 0 else 1.0)
+	var from := global_transform * Vector3(0, 1.45, 0.12)
+	var query := PhysicsRayQueryParameters3D.create(from, from + out * 1.05, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	# Only upright surfaces, and never one it is already inside.
+	if not hit.is_empty() and absf((hit.normal as Vector3).y) < 0.3 and from.distance_to(hit.position) > 0.42:
+		_wall[_wall_side] = {"point": hit.position, "normal": hit.normal}
+
+
+## Moves every joint for this frame.
 func animate(delta: float) -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or delta <= 0.0:
 		return
 	_time += delta
-	var hold: Array = STANCES.get(stance, STANCES[&"stand"])
-	var ease := 1.0 - exp(-delta * 4.0)
-	_hip_height = lerpf(_hip_height, hold[0], ease)
-	_lean = lerpf(_lean, hold[1], ease)
-	_wrist = _wrist.lerp(hold[2], ease)
-	var stride: float = hold[3]
-	var speed := moved / maxf(delta, 0.001)
-	_walking = lerpf(_walking, clampf(speed / 1.2, 0.0, 1.0), 1.0 - exp(-delta * 6.0))
-	_phase += moved / stride * PI
-	_listen = lerpf(_listen, 1.0 if stance == &"listen" else 0.0, 1.0 - exp(-delta * 5.0))
+	_choose_posture(delta)
+	_run_act(delta)
+	_step(delta)
+	_pose_trunk(delta)
+	_pose_legs(delta)
+	_pose_arms(delta)
+	_pose_fingers(delta)
+
+
+func _choose_posture(delta: float) -> void:
+	if stance == &"run":
+		_run_for += delta
+		if not _down and _run_for > UPRIGHT_FOR and focus_point != Vector3.INF and focus_point.distance_to(global_position) < DOWN_AT:
+			_down = true
+	else:
+		_run_for = 0.0
+		_down = false
+	var want: Dictionary = HOLD.get(&"gallop" if _down else stance, HOLD[&"stand"])
+	var ease := 1.0 - exp(-delta * (9.0 if stance in [&"drop", &"duck", &"scare"] else 5.5))
+	for key: String in want:
+		_hold[key] = lerp(_hold[key], want[key], ease)
+
+
+func _run_act(delta: float) -> void:
+	var playing := act != &""
+	_ease_in = move_toward(_ease_in, 1.0 if playing else 0.0, delta * (2.4 if playing else 4.0))
+	if not playing:
+		return
+	_act_time += delta
+	# Beats are the moments a sound belongs to.
+	var beats: Array = {&"sniff": [0.7, 1.5, 2.3, 3.0], &"twitch": [0.2, 0.62, 1.0], &"stretch": [1.1, 1.9], &"scratch": [0.7, 1.6, 2.5], &"peek": [1.2]}[act]
+	if _act_beat < beats.size() and _act_time >= float(beats[_act_beat]):
+		_act_beat += 1
+		beat.emit(&"sniff" if act == &"sniff" else (&"scrape" if act == &"scratch" else &"crack"))
+	if _act_time >= float(ACT_TIME[act]):
+		stop_act()
+
+
+# --- Steps -----------------------------------------------------------------
+
+## Where a limb rests under the body, in the body's own space.
+func _spot(limb: Limb) -> Vector3:
+	if stance == &"climb":
+		return Vector3(limb.side * 0.27, 2.4, 0.42) if limb.hand else Vector3(limb.side * 0.17, 0.5, 0.3)
+	var quad: float = _hold.quad
+	if limb.hand:
+		return Vector3(limb.side * 0.25, 0.1, 0.3)
+	return Vector3(limb.side * lerpf(0.17, 0.27, quad), BALL, lerpf(0.02, -0.6, quad))
+
+
+func _plant_all() -> void:
+	for limb in _limbs:
+		limb.at = global_transform * _spot(limb)
+		limb.swing = -1.0
+		limb.facing = global_rotation.y
+	_last_at = global_position
+
+
+func _step(delta: float) -> void:
+	var travel := global_position - _last_at if _last_at != Vector3.INF else Vector3.ZERO
+	var distance := travel.length()
+	if _last_at == Vector3.INF or distance > TELEPORT:
+		_plant_all()
+		travel = Vector3.ZERO
+		distance = 0.0
+	_last_at = global_position
+	if distance < 0.0001 and moved > 0.0:
+		distance = moved
+		travel = global_basis.z.normalized() * moved
 	moved = 0.0
-
-	# Breathing: slow and deep at rest, a fast wet rasp when it runs.
-	_breath += delta * lerpf(1.2, 4.0, _walking * float(stance == &"run") + float(stance == &"scare"))
-	var lungs := pow(0.5 + 0.5 * sin(_breath), 1.6)
-	_torso.scale = Vector3(1.0 + 0.035 * lungs, 1.0 + 0.01 * lungs, 1.0 + 0.06 * lungs)
-
-	var running := stance == &"run"
-	_hips.position = Vector3(0, _hip_height + absf(sin(_phase)) * 0.05 * _walking, 0)
-	_hips.rotation = Vector3(0, sin(_phase) * 0.08 * _walking, sin(_phase) * 0.05 * _walking)
-	_spine.rotation = Vector3(_lean + sin(_breath) * 0.012, -_hips.rotation.y * 1.4, -_hips.rotation.z * 0.8)
-	_chest.rotation = Vector3(0.06 + 0.02 * sin(_time * 0.7), 0, 0.02 * sin(_time * 0.45))
-
-	for i in 2:
-		var side := -1.0 if i == 0 else 1.0
-		var step := _phase + PI * i
-		var foot := Vector3(side * 0.19, ANKLE, 0.04)
-		foot.z += sin(step) * stride * 0.32 * _walking
-		foot.y += maxf(0.0, cos(step)) * (0.22 if running else 0.14) * _walking
-		_reach(_legs[i], _knees[i], THIGH, SHIN, _to_parent(_legs[i], foot), Vector3(side * 0.15, 0, 1))
-		_ankles[i].basis = _ankles[i].get_parent_node_3d().global_basis.inverse() * global_basis.orthonormalized()
-
-		var wrist := Vector3(side * _wrist.x, _wrist.y, _wrist.z)
-		if running:
-			# Knuckle-walking: the arms join the gait as front legs.
-			var reach := step + PI * 0.5
-			wrist.z += sin(reach) * 0.38 * _walking
-			wrist.y += maxf(0.0, cos(reach)) * 0.22 * _walking
-		elif stance == &"climb":
-			# Hand over hand: one arm reaches high as the other pulls down,
-			# each at its own half-pace so the hold never slips.
-			var climb := _phase * 0.5 + PI * i
-			wrist.y += maxf(0.0, sin(climb)) * 0.75 - 0.35
-			wrist.z -= 0.15 + 0.2 * sin(climb)
+	if distance > 0.0001:
+		_heading = _heading.lerp(travel / distance, 1.0 - exp(-delta * 14.0))
+	_speed = lerpf(_speed, distance / delta, 1.0 - exp(-delta * 9.0))
+	var scaled := global_basis.y.length()
+	_walking = lerpf(_walking, clampf(_speed / (0.7 * scaled), 0.0, 1.0), 1.0 - exp(-delta * 7.0))
+	var cycle := float(_hold.cycle) * scaled
+	var duty: float = _hold.duty
+	_phase = fposmod(_phase + distance / cycle, 1.0)
+	var beats := GALLOP_BEAT if _down else WALK_BEAT
+	var moving := _speed > 0.12 * scaled
+	for i in _limbs.size():
+		var limb := _limbs[i]
+		var phase := fposmod(_phase - beats[i], 1.0)
+		var home := global_transform * _spot(limb)
+		if stance in [&"drop", &"scare"] or (limb.hand and float(_hold.quad) < 0.5):
+			# In the air, or a hand with nothing to carry.
+			limb.at = home
+			limb.swing = -1.0
+			limb.facing = global_rotation.y
+			limb.last_phase = phase
+			continue
+		if limb.swing < 0.0:
+			var away := limb.at.distance_to(home) / scaled
+			var due := moving and limb.last_phase < duty and phase >= duty
+			# A limb pulled to its full length lets go early rather than slide.
+			due = due or (moving and phase > duty * 0.5 and _stretched(limb))
+			# Standing still it shuffles a foot that is left behind, one at a time.
+			var stray := not moving and away > 0.2 and _limbs.all(func(other: Limb) -> bool: return other.swing < 0.0)
+			if due or stray or away > 1.0:
+				limb.swing = 0.0
+				limb.from = limb.at
+		if limb.swing >= 0.0:
+			var share := distance / ((1.0 - duty) * cycle)
+			limb.swing += maxf(share, delta / 0.55 if not moving else 0.0)
+			var left := maxf(0.0, 1.0 - limb.swing)
+			var land := home
+			if moving:
+				land += _heading * ((left * (1.0 - duty) + duty * 0.5) * cycle)
+			var u := clampf(limb.swing, 0.0, 1.0)
+			var lift := Vector3(0, 0, -1) if stance == &"climb" else Vector3.UP
+			limb.at = limb.from.lerp(land, u * u * (3.0 - 2.0 * u)) + global_basis * lift * (sin(PI * u) * float(_hold.lift))
+			limb.facing = lerp_angle(limb.facing, global_rotation.y, clampf(u * 1.4, 0.0, 1.0))
+			limb.heel = lerpf(limb.heel, lerpf(0.7, -0.15, smoothstep(0.2, 0.95, u)), 1.0 - exp(-delta * 18.0))
+			if limb.swing >= 1.0:
+				limb.at = land
+				limb.swing = -1.0
+				limb.facing = global_rotation.y
+				beat.emit(&"step")
 		else:
-			# The arms hang and drag behind the stride, claws in the balls.
-			wrist.z -= sin(step) * 0.18 * _walking
-		wrist.x += sin(_time * 0.8 + i * 1.9) * 0.025
-		wrist.z += sin(_time * 0.6 + i * 2.3) * 0.03
-		if stance == &"scare":
-			wrist.y += sin(_time * 9.0 + i * 2.0) * 0.04
-		_reach(_arms[i], _elbows[i], UPPER_ARM, FOREARM, _to_parent(_arms[i], wrist), Vector3(side * 0.7, 0.2, -1))
-		# The hands hang plumb, palms in; in a scare they turn the claws out.
-		var droop := Basis(Vector3.RIGHT, -0.15 if stance != &"scare" else -1.3) * Basis(Vector3.UP, side * -0.25)
-		_wrists[i].basis = (_wrists[i].get_parent_node_3d().global_basis.orthonormalized().inverse() * (global_basis.orthonormalized() * droop)).orthonormalized()
-	var curl := -0.45 + 0.08 * sin(_time * 1.3)
-	if stance == &"scare":
-		curl = 0.15 + 0.1 * sin(_time * 7.0)
-	elif running:
-		curl = -0.9
-	for f in _fingers.size():
-		var twitch := 0.05 * sin(_time * 2.1 + f * 1.7)
-		_fingers[f].rotation.x = (curl if f % 2 == 0 else curl * 1.2) + twitch
-
-	_animate_head(delta)
+			# Down: the heel peels off as the body passes over the foot.
+			var peel := pow(clampf(phase / duty, 0.0, 1.0), 2.5) * 0.65 * _walking if moving else 0.0
+			limb.heel = lerpf(limb.heel, peel, 1.0 - exp(-delta * 14.0))
+		limb.last_phase = phase
 
 
-func _animate_head(delta: float) -> void:
-	# Twitches: a sudden snap every few seconds, more often when it listens.
+func _stretched(limb: Limb) -> bool:
+	var root := _now[_bone[StringName(("upper_arm" if limb.hand else "thigh") + _suffix(limb.side))]].origin
+	var end := global_transform.affine_inverse() * limb.at + (Vector3.ZERO if limb.hand else _hock_offset(limb))
+	return root.distance_to(end) > (_arm.x + _arm.y if limb.hand else _leg.x + _leg.y) * 0.99
+
+
+# --- Pose ------------------------------------------------------------------
+
+## Turns a bone to `turn` (a rotation of the model's own pose) and places it
+## after its parent.
+func _turn(bone: int, turn: Basis) -> void:
+	var parent := _parent[bone]
+	var base := _now[parent] if parent >= 0 else Transform3D.IDENTITY
+	var rest := _rest[parent] if parent >= 0 else Transform3D.IDENTITY
+	_now[bone] = Transform3D(turn * _rest[bone].basis, base * (rest.affine_inverse() * _rest[bone].origin))
+	_skeleton.set_bone_pose_rotation(bone, (base.basis.inverse() * _now[bone].basis).get_rotation_quaternion())
+
+
+static func _euler(x: float, y: float, z: float) -> Basis:
+	return Basis(Vector3.UP, y) * Basis(Vector3.RIGHT, x) * Basis(Vector3.BACK, z)
+
+
+func _pose_trunk(delta: float) -> void:
+	var quad: float = _hold.quad
+	var lean: float = _hold.lean
+	var hip: float = _hold.hip
+	var back: float = _hold.back
+	var e := smoothstep(0.0, 1.0, _ease_in)
+	var t := _act_time
+	var roll := 0.0
+	var shift := 0.0
+	var gaze := Vector3.ZERO
+	var gaze_mix := 0.0
+	var shrug := 0.0
+	match act:
+		&"sniff":
+			hip -= 0.42 * e
+			lean = lerpf(lean, 1.22, e)
+			back += 0.16 * e
+			gaze = Vector3(0.75 + 0.07 * sin(t * 21.0) * maxf(0.0, sin(t * 4.0)), 0.6 * sin(t * 1.7) * act_side, 0.15 * sin(t * 1.1))
+			gaze_mix = e
+		&"peek":
+			hip -= 0.16 * e
+			roll = 0.42 * act_side * e
+			shift = 0.2 * act_side * e
+			gaze = Vector3(0.05, act_side * (0.35 + 0.55 * sin(t * 1.9)), -0.95 * act_side * smoothstep(0.5, 1.3, t))
+			gaze_mix = e
+		&"twitch":
+			var jerk := 1.0 if t < 0.5 else (-1.0 if t < 0.95 else 0.35)
+			gaze = Vector3(-0.1, 0.25 * jerk * act_side, 0.95 * jerk * act_side)
+			gaze_mix = e
+			shrug = 0.22 * absf(jerk) * e * (0.6 + 0.4 * sin(t * 37.0))
+		&"stretch":
+			var rise := smoothstep(0.1, 1.3, t) * (1.0 - smoothstep(2.6, 3.5, t))
+			hip += 0.1 * rise
+			lean = lerpf(lean, -0.16, rise)
+			gaze = Vector3(-0.55 * rise, 0.12 * sin(t * 2.0), 0.2 * sin(t * 1.3))
+			gaze_mix = rise
+		&"scratch":
+			lean += 0.1 * e
+			gaze = Vector3(-0.05, 0.95 * act_side, 0.35 * act_side)
+			gaze_mix = e * (0.0 if _wall_for_act().is_empty() else 1.0)
+
+	# Breathing: slow and deep at rest, a fast rasp when it runs.
+	_breath += delta * lerpf(1.3, 5.0, _walking * float(stance == &"run"))
+	var lungs := sin(_breath)
+	var turn := TAU * _phase
+	var bob := 0.0
+	var yaw := 0.0
+	var sway := 0.0
+	if _down:
+		# The gallop: the back coils and stretches, the hips kick.
+		lean += 0.15 * sin(turn + 0.6) * _walking
+		bob = 0.07 * sin(turn + 2.2) * _walking
+		roll += 0.05 * sin(turn) * _walking
+	else:
+		bob = -0.03 * cos(2.0 * turn) * _walking * (2.0 if stance == &"run" else 1.0)
+		yaw = 0.15 * cos(turn) * _walking
+		sway = -0.05 * cos(turn - PI * float(_hold.duty)) * _walking
+	# Never quite still.
+	sway += 0.02 * sin(_time * 0.6) * (1.0 - _walking)
+	roll += 0.02 * sin(_time * 0.47)
+
+	var hips := Vector3(shift + sway, hip + bob, -back - 0.1 * sin(clampf(lean, 0.0, 1.5)) * (1.0 - quad))
+	hips.y -= _overreach(hips, delta)
+	var hips_turn := _euler(lean * lerpf(0.35, 0.66, quad if stance != &"climb" else 0.0), yaw, roll * 0.35 + sway * 0.8)
+	var spine_turn := _euler(lean * 0.78, -yaw * 0.2, roll * 0.7)
+	var chest_turn := _euler(lean + lungs * 0.014, -yaw * 1.1, roll)
+	_skeleton.set_bone_pose_position(_bone[&"hips"], _rest[_bone[&"root"]].affine_inverse() * hips)
+	_now[_bone[&"root"]] = _rest[_bone[&"root"]]
+	var pelvis: int = _bone[&"hips"]
+	_now[pelvis] = Transform3D(hips_turn * _rest[pelvis].basis, hips)
+	_skeleton.set_bone_pose_rotation(pelvis, (_rest[_bone[&"root"]].basis.inverse() * _now[pelvis].basis).get_rotation_quaternion())
+	_turn(_bone[&"spine"], spine_turn)
+	_turn(_bone[&"chest"], chest_turn)
+	for side: float in [-1.0, 1.0]:
+		var lifted := 0.03 * lungs + shrug + (0.25 * smoothstep(0.3, 1.2, t) * e if act == &"stretch" else 0.0)
+		_turn(_bone[StringName("shoulder" + _suffix(side))], chest_turn * Basis(Vector3.BACK, side * lifted))
+	_pose_head(delta, chest_turn, gaze, gaze_mix)
+
+
+## The head looks where it wants, whatever the back is doing under it.
+func _pose_head(delta: float, chest_turn: Basis, gaze: Vector3, gaze_mix: float) -> void:
 	if _time > _snap_at:
-		_snap_at = _time + randf_range(0.6, 1.6) if _listen > 0.5 else _time + randf_range(1.5, 4.5)
-		_snap = Vector3(randf_range(-0.12, 0.12), randf_range(-0.25, 0.25), randf_range(-0.18, 0.18))
-		_snap_until = _time + 0.08 + randf() * 0.5
-	var snap := _snap if _time < _snap_until else Vector3.ZERO
-	var turn := 0.0
-	var tilt := 0.0
+		var nervous := stance == &"listen"
+		_snap_at = _time + (randf_range(0.6, 1.7) if nervous else randf_range(2.0, 5.5))
+		_snap = Vector3(randf_range(-0.1, 0.1), randf_range(-0.3, 0.3), randf_range(-0.35, 0.35))
+		_snap_until = _time + 0.1 + randf() * 0.5
+	# Nothing to look at: it searches the room.
+	var want := Vector3(0.08 + 0.1 * sin(_time * 0.53), 0.55 * sin(_time * 0.41) + 0.2 * sin(_time * 1.07), 0.12 * sin(_time * 0.33))
+	if stance == &"listen":
+		want = Vector3(-0.06, 0.5 * sin(_time * 0.8), 0.5 * signf(sin(_time * 0.8 + 0.4)))
 	if focus_point != Vector3.INF:
-		var to := _chest.global_transform.affine_inverse() * focus_point - _neck.position
-		turn = clampf(atan2(to.x, to.z), -1.3, 1.3)
-		var flat := Vector2(to.x, to.z).length()
-		tilt = clampf(atan2(to.y - NECK, maxf(flat, 0.1)), -0.9, 0.9)
-	# The neck juts forward from the hunch; the head tips back up to face ahead.
-	var lean := _lean + 0.06
-	_neck.rotation = Vector3(-lean * 0.35, turn * 0.6, _listen * 0.42) + snap * 0.5
-	_head.rotation = Vector3(-lean * 0.55 - tilt + sin(_time * 0.9) * 0.02, turn * 0.4, _listen * 0.2) + snap
-	# The slit: a tremble when nearly closed, wide when it means it.
-	var want := mouth + (0.03 * sin(_time * 23.0) if mouth < 0.15 else 0.04 * sin(_time * 17.0))
-	_open = lerpf(_open, maxf(0.0, want), 1.0 - exp(-delta * 10.0))
+		var to := global_transform.affine_inverse() * focus_point - _now[_bone[&"neck"]].origin - Vector3(0, 0.25, 0)
+		want = Vector3(clampf(-atan2(to.y, maxf(Vector2(to.x, to.z).length(), 0.15)), -0.75, 0.9),
+			clampf(atan2(to.x, to.z), -1.25, 1.25), 0.22 * sin(_time * 0.7) if stance == &"stalk" else 0.05 * sin(_time * 1.3))
+	want = want.lerp(gaze, gaze_mix)
+	# Snaps are quick, everything else is slow and deliberate.
+	_look = _look.lerp(want, 1.0 - exp(-delta * (22.0 if act == &"twitch" else 6.0)))
+	var look := _look + (_snap if _time < _snap_until and act == &"" and stance != &"scare" else Vector3.ZERO)
+	if stance == &"scare":
+		look += Vector3(0.03 * sin(_time * 41.0), 0.04 * sin(_time * 33.0), 0.07 * sin(_time * 27.0)) * mouth
+	var head_turn := _euler(look.x, look.y, look.z)
+	var neck_turn := Basis(chest_turn.get_rotation_quaternion().slerp(head_turn.get_rotation_quaternion(), 0.5))
+	_turn(_bone[&"neck"], neck_turn)
+	_turn(_bone[&"head"], head_turn)
+	# The jaw never closes on the grin; it trembles, and drops when it means it.
+	var gape := maxf(mouth, 0.75 * smoothstep(0.7, 1.5, _act_time) * (1.0 - smoothstep(2.3, 3.2, _act_time)) if act == &"stretch" else 0.0)
+	_open = lerpf(_open, gape + (0.02 * sin(_time * 19.0) if gape < 0.2 else 0.04 * sin(_time * 23.0)), 1.0 - exp(-delta * 12.0))
+	_turn(_bone[&"jaw"], head_turn * Basis(Vector3.RIGHT, maxf(0.0, _open) * 0.6))
+
+
+## How far the hips must sink so both planted feet stay in reach.
+func _overreach(hips: Vector3, delta: float) -> float:
+	var need := 0.0
+	if stance not in [&"drop", &"scare"]:
+		var into := global_transform.affine_inverse()
+		for i in 2:
+			var limb := _limbs[i]
+			if limb.swing >= 0.0:
+				continue
+			var joint := hips + Vector3(limb.side * 0.095, 0, 0.015)
+			var hock := into * limb.at + _hock_offset(limb)
+			var flat := Vector2(hock.x - joint.x, hock.z - joint.z).length()
+			var reach := (_leg.x + _leg.y) * 0.985
+			need = maxf(need, joint.y - hock.y - sqrt(maxf(reach * reach - flat * flat, 0.04)))
+		# The hands too, when they carry weight: from where the shoulders were.
+		if float(_hold.quad) > 0.5 and stance != &"climb":
+			for i in [2, 3]:
+				var limb := _limbs[i]
+				if limb.swing >= 0.0:
+					continue
+				var joint := _now[_bone[StringName("upper_arm" + _suffix(limb.side))]].origin
+				var palm := into * limb.at
+				var flat := Vector2(palm.x - joint.x, palm.z - joint.z).length()
+				var reach := (_arm.x + _arm.y) * 0.985
+				need = maxf(need, _sink + joint.y - palm.y - sqrt(maxf(reach * reach - flat * flat, 0.04)))
+	_sink = lerpf(_sink, clampf(need, 0.0, 0.5), 1.0 - exp(-delta * 30.0))
+	return _sink
+
+
+func _hock_offset(limb: Limb) -> Vector3:
+	var offset := Vector3(0, _hock.y, _hock.z)
+	return Basis(Vector3.UP, _foot_yaw(limb)) * (Basis(Vector3.RIGHT, limb.heel) * offset)
+
+
+func _foot_yaw(limb: Limb) -> float:
+	return clampf(angle_difference(global_rotation.y, limb.facing), -0.7, 0.7) + limb.side * 0.08
+
+
+func _pose_legs(_delta: float) -> void:
+	var quad: float = _hold.quad
+	var into := global_transform.affine_inverse()
 	for i in 2:
-		var side := -1.0 if i == 0 else 1.0
-		_jaws[i].rotation = Vector3(0, side * _open * 0.62, side * _open * 0.06)
-		_place_teeth(_teeth[i], _open)
-	for strand in _drool:
-		var phase: float = strand.get_meta(&"phase")
-		strand.visible = _open > 0.08
-		strand.scale = Vector3(1.0, lerpf(0.25, 1.3, _open) * (0.85 + 0.15 * sin(_time * 0.7 + phase)), 1.0)
-		strand.rotation = Vector3(sin(_time * 2.3 + phase) * 0.2, 0, sin(_time * 1.7 + phase) * 0.15)
+		var limb := _limbs[i]
+		var tail := _suffix(limb.side)
+		var thigh: int = _bone[StringName("thigh" + tail)]
+		var ball := into * limb.at
+		if stance == &"drop":
+			# Legs tucked, then reaching for the floor.
+			ball = _now[_bone[&"hips"]].origin + Vector3(limb.side * 0.2, -0.95, 0.28 - 0.3 * i)
+			limb.heel = 0.5
+		var yaw := _foot_yaw(limb)
+		var hock := ball + _hock_offset(limb)
+		var joint := _now[_bone[&"hips"]] * (_rest[_bone[&"hips"]].affine_inverse() * _rest[thigh].origin)
+		# Knees point ahead and a little up, so they never flip when the foot
+		# reaches far forward; on all fours they splay out past the ribs.
+		var pole := Basis(Vector3.UP, yaw) * Vector3(limb.side * lerpf(0.22, 0.5, _hold.quad if stance != &"climb" else 0.0), lerpf(0.5, 0.15, quad), 0.9)
+		var bent := reach(joint, hock, _leg.x, _leg.y, pole)
+		_aim(thigh, _at(StringName("shin" + tail)) - _at(StringName("thigh" + tail)), bent[0] - joint, Vector3.BACK, pole)
+		_aim(_bone[StringName("shin" + tail)], _at(StringName("foot" + tail)) - _at(StringName("shin" + tail)), bent[1] - bent[0], Vector3.BACK, pole)
+		var ahead := Basis(Vector3.UP, yaw) * Vector3.BACK
+		_aim(_bone[StringName("foot" + tail)], _ball_rest(limb.side) - _at(StringName("foot" + tail)), ball - bent[1], Vector3.BACK, ahead)
+		# Toes lie flat while the foot is down and hang when it lifts.
+		var droop := 0.55 * sin(PI * clampf(limb.swing, 0.0, 1.0)) if limb.swing >= 0.0 else 0.0
+		for toe in 3:
+			_turn(_bone[StringName("toe%d%s" % [toe + 1, tail])], Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, droop + (0.6 if stance == &"drop" else 0.0)))
 
 
-## The middle of the head, in world space.
-func head_position() -> Vector3:
-	return _head.global_transform * Vector3(0, 0.13, 0.03)
+func _wall_for_act() -> Dictionary:
+	return _wall[0 if act_side < 0.0 else 1]
 
 
-## A point in this body's space, moved into the space of `joint`'s parent.
-func _to_parent(joint: Node3D, local: Vector3) -> Vector3:
-	return joint.get_parent_node_3d().global_transform.affine_inverse() * (global_transform * local)
+func _pose_arms(delta: float) -> void:
+	var into := global_transform.affine_inverse()
+	var quad: float = _hold.quad
+	var e := smoothstep(0.0, 1.0, _ease_in)
+	var t := _act_time
+	var travelled := _speed * delta
+	for i in 2:
+		var limb := _limbs[i + 2]
+		var side := limb.side
+		var tail := _suffix(side)
+		var out := Vector3(side, 1, 1)
+		var upper: int = _bone[StringName("upper_arm" + tail)]
+		var shoulder: int = _bone[StringName("shoulder" + tail)]
+		var joint := _now[shoulder] * (_rest[shoulder].affine_inverse() * _rest[upper].origin)
+		var beat_at := TAU * _phase + PI * i
+		# Hanging or held out, swinging against the legs.
+		var want := joint + (_hold.arm as Vector3) * out
+		var dir := (_hold.dir as Vector3) * out
+		var palm := (_hold.palm as Vector3) * out
+		var curl := 0.32 + 0.08 * sin(_time * 1.3 + i)
+		var pace := 9.0
+		if stance == &"run" and not _down:
+			# The sprint: clawing the air in front, one arm after the other.
+			want += Vector3(0, 0.22 * sin(beat_at), -0.3 * cos(beat_at)) * _walking
+			curl = 0.2
+		else:
+			want += Vector3(0, 0.05 * absf(cos(beat_at)), -0.3 * cos(beat_at)) * _walking * (0.45 if stance == &"stalk" else 1.0)
+		want += Vector3(0.02 * sin(_time * 0.8 + i * 1.9), 0.015 * sin(_time * 0.9 + i), 0.025 * sin(_time * 0.6 + i * 2.3))
+		if stance == &"check":
+			# Claws working at the lid.
+			want += Vector3(0.05 * sin(_time * 7.0 + i * 2.0), 0.03 * sin(_time * 9.0 + i), 0.09 * sin(_time * 5.0 + i * PI))
+			curl = 0.45 + 0.3 * sin(_time * 8.0 + i * 2.0)
+		elif stance == &"stalk":
+			curl = 0.5 + 0.18 * sin(_time * 1.9 + i * 2.0)
+
+		match act:
+			&"sniff":
+				if side == act_side:
+					# One hand sweeps through the balls in front of it.
+					want = want.lerp(Vector3(side * 0.12 + 0.46 * sin(t * 2.3), 0.5 + 0.06 * sin(t * 4.6), 0.95), e)
+					dir = dir.lerp(Vector3(0.3 * cos(t * 2.3), -0.25, 1.0), e)
+					palm = palm.lerp(Vector3(0, -1.0, -0.2), e)
+					curl = lerpf(curl, 0.55, e)
+				else:
+					want = want.lerp(Vector3(side * 0.36, 0.2, 0.42), e)
+					dir = dir.lerp(Vector3(side * 0.2, -0.2, 1.0), e)
+					palm = palm.lerp(Vector3(0, -1.0, -0.2), e)
+			&"stretch":
+				var rise := smoothstep(0.2, 1.4, t) * (1.0 - smoothstep(2.6, 3.5, t))
+				want = want.lerp(joint + Vector3(side * 0.72, 0.5, -0.1), rise)
+				dir = dir.lerp(Vector3(side * 0.7, 1.0, 0.0), rise)
+				palm = palm.lerp(Vector3(0, 0.1, 1.0), rise)
+				curl = lerpf(curl, -0.12 + 0.1 * sin(t * 9.0), rise)
+			&"twitch":
+				want += Vector3(side * 0.1, 0.12, 0.0) * e * (0.5 + 0.5 * sin(t * 31.0 + i * 2.0))
+				curl = lerpf(curl, 0.1 + 0.8 * absf(sin(t * 9.0 + i)), e)
+				pace = 20.0
+			&"peek":
+				if side == act_side:
+					want = want.lerp(joint + Vector3(side * 0.3, -0.35, 0.5), e)
+					dir = dir.lerp(Vector3(0, 0.6, 0.8), e)
+					palm = palm.lerp(Vector3(side, -0.2, 0.4), e)
+
+		# A wall beside it: the claws trail along, or rake down it.
+		var wall := _wall[i]
+		var raking := act == &"scratch" and side == act_side
+		var touching := not wall.is_empty() and quad < 0.3 and (raking or (act == &"" and _walking > 0.4))
+		_touch[i] = move_toward(_touch[i], 1.0 if touching else 0.0, delta * 2.6)
+		if not wall.is_empty() and _touch[i] > 0.0:
+			var normal := (into.basis * (wall.normal as Vector3)).normalized()
+			var on := into * (wall.point as Vector3) + normal * 0.05
+			var blend := smoothstep(0.0, 1.0, _touch[i])
+			if raking:
+				var pull := fposmod(t / 0.9, 1.0)
+				on.y = lerpf(2.15, 1.15, smoothstep(0.25, 1.0, pull))
+				on += normal * 0.14 * (1.0 - smoothstep(0.0, 0.25, pull))
+				on.z += 0.25
+				dir = dir.lerp(Vector3(0, 1.0, 0.25), blend)
+				pace = 16.0
+			else:
+				on.y = 1.5 + 0.08 * sin(_time * 1.1)
+				on.z += 0.22
+				dir = dir.lerp(Vector3(0, 0.3, 1.0), blend)
+				_scraped += travelled
+				if _scraped > 1.1:
+					_scraped = 0.0
+					beat.emit(&"scrape")
+			want = want.lerp(on, blend)
+			palm = palm.lerp(-normal, blend)
+			curl = lerpf(curl, 0.22, blend)
+
+		_hand_at[i] = _hand_at[i].lerp(want, 1.0 - exp(-delta * pace))
+		_hand_dir[i] = _hand_dir[i].lerp(dir.normalized(), 1.0 - exp(-delta * pace))
+		_hand_palm[i] = _hand_palm[i].lerp(palm.normalized(), 1.0 - exp(-delta * pace))
+		var hand := _hand_at[i].lerp(into * limb.at, smoothstep(0.3, 0.95, quad))
+		if quad > 0.5 and stance != &"climb":
+			curl = 0.12 if limb.swing < 0.0 else 0.6
+		elif stance == &"climb":
+			curl = 0.95 if limb.swing < 0.0 else 0.3
+		if grab.size() == 2:
+			hand = into * grab[i]
+			curl = 0.75
+		_curl[i] = lerpf(_curl[i], curl, 1.0 - exp(-delta * 14.0))
+		# Elbows go back when the hand hangs, out and down when it is raised.
+		var pole := Vector3(side * 0.75, -0.1, -0.8) if quad < 0.5 else Vector3(side * 0.8, 0.3, -0.7)
+		pole = pole.lerp(Vector3(side * 0.9, -0.75, -0.1), smoothstep(-0.35, 0.15, hand.y - joint.y))
+		var bent := reach(joint, hand, _arm.x, _arm.y, pole)
+		_aim(upper, _at(StringName("forearm" + tail)) - _at(StringName("upper_arm" + tail)), bent[0] - joint, Vector3.FORWARD, pole)
+		_aim(_bone[StringName("forearm" + tail)], _at(StringName("hand" + tail)) - _at(StringName("forearm" + tail)), bent[1] - bent[0], Vector3.FORWARD, pole)
+		_aim(_bone[StringName("hand" + tail)], _finger_dir(side), _hand_dir[i], Vector3.BACK, _hand_palm[i])
 
 
-## Two-bone reach: turns `root` and `mid` (bones along -Y) so the end of `mid`
-## lands on `target` (in the root's parent space), bending towards `pole`.
-static func _reach(root: Node3D, mid: Node3D, a: float, b: float, target: Vector3, pole: Vector3) -> void:
-	var p := target - root.position
-	var d := clampf(p.length(), absf(a - b) + 0.02, (a + b) * 0.999)
-	var dir := p.normalized()
-	var bend := pole - dir * pole.dot(dir)
+func _pose_fingers(_delta: float) -> void:
+	for n in _fingers.size():
+		var finger := _fingers[n]
+		var i: int = finger.side
+		var amount := _curl[i] * (0.55 if finger.thumb else 1.0) + 0.05 * sin(_time * 2.1 + n * 1.7)
+		_skeleton.set_bone_pose_rotation(finger.bone, (finger.rest as Quaternion) * Quaternion(finger.axis as Vector3, amount * (0.7 if finger.joint == 0 else 1.0)))
+
+
+## Turns a bone so `was` (its direction in the model's pose) points along `now`,
+## with `was_side` facing `now_side` as closely as it can.
+func _aim(bone: int, was: Vector3, now: Vector3, was_side: Vector3, now_side: Vector3) -> void:
+	_turn(bone, _frame(now, now_side) * _frame(was, was_side).transposed())
+
+
+static func _frame(along: Vector3, side: Vector3) -> Basis:
+	var y := along.normalized() if along.length() > 0.0001 else Vector3.DOWN
+	var z := side - y * side.dot(y)
+	if z.length() < 0.01:
+		z = Vector3.BACK - y * y.z if absf(y.z) < 0.9 else Vector3.UP - y * y.y
+	z = z.normalized()
+	return Basis(y.cross(z), y, z)
+
+
+## Two bones of length `a` and `b` from `root` towards `target`, bending towards
+## `pole`. Returns the middle joint and the end (the target, or as near as they reach).
+static func reach(root: Vector3, target: Vector3, a: float, b: float, pole: Vector3) -> PackedVector3Array:
+	var to := target - root
+	var along := to.normalized() if to.length() > 0.0001 else Vector3.DOWN
+	var d := clampf(to.length(), absf(a - b) + 0.02, (a + b) * 0.999)
+	var bend := pole - along * pole.dot(along)
 	if bend.length() < 0.001:
-		bend = Vector3.FORWARD
-	bend = bend.normalized()
+		bend = Vector3.BACK - along * along.z if absf(along.z) < 0.9 else Vector3.UP - along * along.y
 	var angle := acos(clampf((a * a + d * d - b * b) / (2.0 * a * d), -1.0, 1.0))
-	var upper := dir * cos(angle) + bend * sin(angle)
-	var lower := (dir * d - upper * a).normalized()
-	var hinge := dir.cross(bend).normalized()
-	var top := _along(upper, hinge)
-	root.basis = top
-	mid.basis = top.inverse() * _along(lower, hinge)
-
-
-## A basis whose -Y runs along `v`, with X as close to `hint` as it can be.
-static func _along(v: Vector3, hint: Vector3) -> Basis:
-	var y := -v.normalized()
-	var x := (hint - y * hint.dot(y)).normalized()
-	return Basis(x, y, x.cross(y))
-
-
-func _joint(parent: Node3D, at: Vector3) -> Node3D:
-	var joint := Node3D.new()
-	joint.position = at
-	parent.add_child(joint)
-	return joint
-
-
-func _part(id: StringName, parent: Node3D) -> MeshInstance3D:
-	var part := MeshInstance3D.new()
-	part.mesh = _mesh(id)
-	part.layers = HouseBuilder.MOVING_LAYER
-	parent.add_child(part)
-	return part
-
-
-## Meshes are cached per detail level, so turning Detailed off rebuilds a
-## cheaper body instead of reusing the expensive one.
-static func _mesh(id: StringName, detailed := true) -> Mesh:
-	var key := StringName("%s/%s" % [id, "hi" if detailed else "lo"])
-	if not _meshes.has(key):
-		_meshes[key] = _make(id, detailed)
-	return _meshes[key]
-
-
-static func _make(id: StringName, detailed := true) -> Mesh:
-	match id:
-		&"torso":
-			return _tube(PackedVector3Array([Vector3(0, -0.16, 0.0), Vector3(0, -0.1, 0), Vector3(0, 0.0, 0), Vector3(0, 0.1, 0.01), Vector3(0, 0.2, 0.02),
-				Vector3(0, 0.3, 0.03), Vector3(0, 0.42, 0.03), Vector3(0, 0.53, 0.02), Vector3(0, 0.62, 0.0), Vector3(0, 0.7, 0.0)]),
-				PackedVector2Array([Vector2(0.03, 0.03), Vector2(0.13, 0.09), Vector2(0.15, 0.1), Vector2(0.11, 0.08), Vector2(0.085, 0.07),
-				Vector2(0.15, 0.11), Vector2(0.17, 0.125), Vector2(0.16, 0.11), Vector2(0.12, 0.085), Vector2(0.05, 0.05)]), &"ribs", Vector3.RIGHT, Vector2.ZERO, detailed)
-		&"yoke":
-			# Collarbones and the bony knobs of the shoulders.
-			return _tube(PackedVector3Array([Vector3(-SHOULDER - 0.06, -0.05, -0.01), Vector3(-SHOULDER, -0.02, 0.0), Vector3(-0.18, 0.03, 0.04),
-				Vector3(0, 0.05, 0.05), Vector3(0.18, 0.03, 0.04), Vector3(SHOULDER, -0.02, 0.0), Vector3(SHOULDER + 0.06, -0.05, -0.01)]),
-				PackedVector2Array([Vector2(0.01, 0.01), Vector2(0.062, 0.062), Vector2(0.04, 0.05), Vector2(0.05, 0.06), Vector2(0.04, 0.05),
-				Vector2(0.062, 0.062), Vector2(0.01, 0.01)]), &"plain", Vector3.UP, Vector2.ZERO, detailed)
-		&"neck":
-			return _tube(PackedVector3Array([Vector3(0, -0.06, -0.01), Vector3(0, 0.04, 0), Vector3(0, 0.14, 0.01), Vector3(0, 0.24, 0.02), Vector3(0, 0.33, 0.03)]),
-				PackedVector2Array([Vector2(0.085, 0.07), Vector2(0.058, 0.052), Vector2(0.05, 0.047), Vector2(0.052, 0.05), Vector2(0.06, 0.06)]), &"tendons", Vector3.RIGHT, Vector2.ZERO, detailed)
-		&"thigh":
-			return _limb(THIGH, [0.08, 0.07, 0.052, 0.038, 0.046], Vector2(0.0, 0.0), detailed)
-		&"shin":
-			return _limb(SHIN, [0.046, 0.042, 0.03, 0.022, 0.028], Vector2(0.0, 0.5), detailed)
-		&"upper_arm":
-			return _limb(UPPER_ARM, [0.052, 0.042, 0.031, 0.026, 0.034], Vector2(0.0, 0.0), detailed)
-		&"forearm":
-			return _limb(FOREARM, [0.034, 0.031, 0.024, 0.017, 0.021], Vector2(0.05, 0.45), detailed)
-		&"palm":
-			return _tube(PackedVector3Array([Vector3(0, 0.02, 0), Vector3(0, -0.02, 0), Vector3(0, -0.07, 0.004), Vector3(0, -0.11, 0.004), Vector3(0, -0.125, 0)]),
-				PackedVector2Array([Vector2(0.014, 0.014), Vector2(0.026, 0.018), Vector2(0.045, 0.017), Vector2(0.048, 0.016), Vector2(0.03, 0.012)]), &"plain", Vector3.RIGHT, Vector2(0.55, 0.8), detailed)
-		&"finger":
-			return _tube(PackedVector3Array([Vector3(0, 0.01, 0), Vector3(0, -0.03, 0.002), Vector3(0, -0.065, 0.0), Vector3(0, -0.1, 0.002), Vector3(0, -0.13, 0), Vector3(0, -0.14, 0)]),
-				PackedVector2Array([Vector2(0.012, 0.012), Vector2(0.0105, 0.0105), Vector2(0.0125, 0.0125), Vector2(0.009, 0.009), Vector2(0.0105, 0.0105), Vector2(0.006, 0.006)]), &"plain", Vector3.RIGHT, Vector2(0.8, 0.9), detailed)
-		&"claw":
-			var hook := _tube(PackedVector3Array([Vector3(0, 0.012, -0.004), Vector3(0, -0.04, 0.0), Vector3(0, -0.1, 0.012), Vector3(0, -0.15, 0.036), Vector3(0, -0.18, 0.07), Vector3(0, -0.19, 0.1)]),
-				PackedVector2Array([Vector2(0.011, 0.013), Vector2(0.009, 0.012), Vector2(0.007, 0.009), Vector2(0.005, 0.006), Vector2(0.0025, 0.003), Vector2(0.0004, 0.0004)]), &"plain", Vector3.RIGHT, Vector2.ZERO, detailed)
-			hook.surface_set_material(0, claw_material())
-			return hook
-		&"foot":
-			return _tube(PackedVector3Array([Vector3(0, 0.03, -0.02), Vector3(0, -0.03, -0.07), Vector3(0, -0.07, 0.02), Vector3(0, -0.085, 0.14), Vector3(0, -0.09, 0.26), Vector3(0, -0.095, 0.33)]),
-				PackedVector2Array([Vector2(0.03, 0.03), Vector2(0.045, 0.04), Vector2(0.05, 0.03), Vector2(0.055, 0.022), Vector2(0.05, 0.016), Vector2(0.012, 0.008)]), &"plain", Vector3.RIGHT, Vector2(0.7, 0.9), detailed)
-		&"head_left":
-			return _head_half(-1.0, detailed)
-		_:
-			return _head_half(1.0, detailed)
-
-
-## A straight limb with knobbly joints at each end, hanging from its top.
-## `grime` is how dirty it gets from top to bottom (0 to 1).
-static func _limb(length: float, widths: Array, grime: Vector2, detailed := true) -> Mesh:
-	var top: float = widths[0]
-	var points := PackedVector3Array([Vector3(0, top * 1.4, 0), Vector3(0, top * 1.2, 0), Vector3(0, top * 0.7, 0)])
-	var radii := PackedVector2Array([Vector2(0.002, 0.002), Vector2(top, top) * 0.6, Vector2(top, top) * 0.95])
-	for i in widths.size():
-		var w: float = widths[i]
-		points.append(Vector3(0, -length * i / (widths.size() - 1.0), 0.016 * sin(PI * i / (widths.size() - 1.0))))
-		radii.append(Vector2(w, w * 0.92))
-	var end: float = widths[-1]
-	points.append_array([Vector3(0, -length - end * 0.8, 0), Vector3(0, -length - end * 1.3, 0)])
-	radii.append_array([Vector2(end, end) * 0.8, Vector2(0.002, 0.002)])
-	return _tube(points, radii, &"sinew", Vector3.RIGHT, grime, detailed)
-
-
-## Sweeps an oval along a curve. Radii are (across, front to back).
-## `relief`: &"plain", &"ribs" (torso), &"tendons" (neck) or &"sinew" (limbs).
-## On plain graphics: fewer sides and rings, and the relief left to the shader.
-static func _tube(points: PackedVector3Array, radii: PackedVector2Array, relief := &"plain", hint := Vector3.RIGHT, grime := Vector2.ZERO, detailed := true) -> ArrayMesh:
-	var around := 24 if detailed else 10
-	var between := (22 if relief == &"ribs" else 8) if detailed else (6 if relief == &"ribs" else 3)
-	if not detailed:
-		relief = &"plain"
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rings := (points.size() - 1) * between + 1
-	for ring in rings:
-		var place := float(ring) / between
-		var i := mini(int(place), points.size() - 2)
-		var t := place - i
-		var before := maxi(i - 1, 0)
-		var after := mini(i + 2, points.size() - 1)
-		var centre := points[i].cubic_interpolate(points[i + 1], points[before], points[after], t)
-		var ahead := points[i].cubic_interpolate(points[i + 1], points[before], points[after], minf(t + 0.05, 1.05))
-		var radius := radii[i].lerp(radii[i + 1], smoothstep(0.0, 1.0, t))
-		var along := (ahead - centre).normalized()
-		var across := (hint - along * along.dot(hint)).normalized()
-		var front := across.cross(along)
-		if front.z < 0.0 or (absf(front.z) < 0.01 and front.y > 0.0):
-			front = -front
-		var fraction := float(ring) / (rings - 1)
-		surface.set_color(Color(0, 0, lerpf(grime.x, grime.y, fraction)))
-		for step in around:
-			var angle := TAU * step / around
-			var swell := 1.0
-			if relief == &"ribs":
-				if centre.y > 0.2 and centre.y < 0.6:
-					# Ribs slope down towards the front; the belly sinks under them.
-					var level := centre.y + maxf(0.0, sin(angle)) * 0.06
-					swell += 0.08 * sin(level * 80.0) * smoothstep(0.2, 0.3, centre.y) * smoothstep(0.6, 0.5, centre.y) * absf(cos(angle) * 0.6 + 0.4)
-				if sin(angle) < -0.9:
-					# A ridge of vertebrae down the back.
-					swell += 0.12 + 0.22 * pow(maxf(0.0, sin(centre.y * 38.0)), 6.0)
-				if sin(angle) < -0.3 and centre.y > 0.35:
-					# Shoulder blades standing out of the back.
-					swell += 0.12 * pow(absf(cos(angle)), 2.0) * smoothstep(0.35, 0.5, centre.y) * smoothstep(0.7, 0.55, centre.y)
-			elif relief == &"tendons":
-				for ridge: float in [0.9, PI - 0.9]:
-					swell += 0.2 * exp(-pow((angle - ridge) * 5.0, 2.0))
-				if sin(angle) < -0.85:
-					swell += 0.1 + 0.15 * pow(maxf(0.0, sin(centre.y * 45.0)), 6.0)
-			elif relief == &"sinew":
-				# Long muscles gone to cords, and a bony edge down the front.
-				swell += 0.07 * pow(absf(sin(angle * 2.0 + centre.y * 1.5)), 6.0) + 0.05 * pow(maxf(0.0, sin(angle)), 12.0)
-			surface.add_vertex(centre + across * cos(angle) * radius.x * swell + front * sin(angle) * radius.y * swell)
-	for ring in rings - 1:
-		for step in around:
-			var a := ring * around + step
-			var b := ring * around + (step + 1) % around
-			for index: int in [a, b, a + around, b, b + around, a + around]:
-				surface.add_index(index)
-	surface.generate_normals()
-	surface.set_material(skin())
-	return _facing_out(surface.commit(), around)
-
-
-## Normals must point away from the middle, whichever way the curve ran.
-static func _facing_out(mesh: ArrayMesh, around: int) -> ArrayMesh:
-	var arrays := mesh.surface_get_arrays(0)
-	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	var middle := points.size() / 2 / around * around
-	var centre := Vector3.ZERO
-	for i in around:
-		centre += points[middle + i] / float(around)
-	if normals[middle].dot(points[middle] - centre) >= 0.0:
-		return mesh
-	for i in normals.size():
-		normals[i] = -normals[i]
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	indices.reverse()
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var fixed := ArrayMesh.new()
-	fixed.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	fixed.surface_set_material(0, skin())
-	return fixed
-
-
-## A point on the right half of the head (x >= 0) for a unit direction.
-static func _head_point(d: Vector3) -> Vector3:
-	var front := smoothstep(0.0, 0.5, d.z)
-	var narrow := 1.0 - 0.34 * smoothstep(0.1, -1.0, d.y) + 0.06 * smoothstep(0.3, 0.9, d.y)
-	var p := Vector3(absf(d.x) * HEAD.x * narrow, d.y * HEAD.y, d.z * HEAD.z * (1.0 if d.z > 0.0 else 1.12))
-	# A heavy brow ridge, sunken temples and hollow cheeks: a face with nothing in it.
-	p.z += 0.012 * exp(-pow((d.y - 0.38) * 7.0, 2.0)) * front
-	p.x -= 0.012 * exp(-(pow(d.y - 0.3, 2.0) * 18.0 + pow(d.z - 0.55, 2.0) * 8.0))
-	p.x -= 0.014 * exp(-(pow(d.y + 0.2, 2.0) * 16.0 + pow(d.z - 0.6, 2.0) * 10.0))
-	# The lips of the slit curl inwards.
-	p.z -= 0.01 * exp(-d.x * d.x * 300.0) * front
-	# The skull bulges a little behind, above the hinge.
-	p.z -= 0.01 * smoothstep(0.0, -0.8, d.z) * smoothstep(-0.2, 0.6, d.y)
-	return p
-
-
-## One half of the head: the outer shell, and the wet cut face of the slit.
-static func _head_half(side: float, detailed := true) -> Mesh:
-	var down := 18 if not detailed else 44
-	var around := 14 if not detailed else 30
-	var deep := 5 if not detailed else 10
-	var mesh := ArrayMesh.new()
-	# The shell: from the front edge of the slit, round the side, to the back edge.
-	var points := PackedVector3Array()
-	var colors := PackedColorArray()
-	for j in down + 1:
-		var tilt := PI * clampf(float(j) / down, 0.002, 0.998)
-		for k in around + 1:
-			var turn := PI * k / around
-			var d := Vector3(sin(tilt) * sin(turn), cos(tilt), sin(tilt) * cos(turn))
-			var p := _head_point(d)
-			points.append(Vector3(p.x * side, p.y, p.z))
-			var lip := exp(-d.x * d.x * 250.0) * smoothstep(0.0, 0.3, d.z)
-			colors.append(Color(lip * 0.12, 0, 0))
-	_add_grid(mesh, points, colors, around + 1, Vector3(side, 0, 0), down / 2 * (around + 1) + around / 2)
-	# The cut face: dished into this half, dark and wet, seen when it opens.
-	points = PackedVector3Array()
-	colors = PackedColorArray()
-	for j in down + 1:
-		var tilt := PI * clampf(float(j) / down, 0.002, 0.998)
-		var ahead := _head_point(Vector3(0, cos(tilt), sin(tilt)))
-		var behind := _head_point(Vector3(0, cos(tilt), -sin(tilt)))
-		for k in deep + 1:
-			var t := float(k) / deep
-			var p := ahead.lerp(behind, t)
-			p.x = side * 0.045 * sin(PI * t) * sin(tilt)
-			colors.append(Color(lerpf(0.45, 1.0, smoothstep(0.0, 0.3, t)), 0, 0))
-			points.append(p)
-	_add_grid(mesh, points, colors, deep + 1, Vector3(-side, 0, 0), down / 2 * (deep + 1) + deep / 2)
-	return mesh
-
-
-## Adds a grid of points as a smooth surface, wound so that the face at
-## `probe` points along `outward`.
-static func _add_grid(mesh: ArrayMesh, points: PackedVector3Array, colors: PackedColorArray, width: int, outward: Vector3, probe: int) -> void:
-	var a := probe
-	var flip := (points[a + 1] - points[a]).cross(points[a + width] - points[a]).dot(outward) > 0.0
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in points.size():
-		surface.set_color(colors[i])
-		surface.add_vertex(points[i])
-	for row in points.size() / width - 1:
-		for col in width - 1:
-			var q := row * width + col
-			var tri: Array[int] = [q, q + 1, q + width, q + 1, q + width + 1, q + width]
-			if flip:
-				tri = [q, q + width, q + 1, q + 1, q + width, q + width + 1]
-			for index in tri:
-				surface.add_index(index)
-	surface.generate_normals()
-	surface.set_material(skin())
-	surface.commit(mesh)
+	return PackedVector3Array([root + along * (cos(angle) * a) + bend.normalized() * (sin(angle) * a), root + along * d])

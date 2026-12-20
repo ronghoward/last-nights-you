@@ -45,7 +45,8 @@ const SCHEMA := {
 	Kind.NIGHT_START: {"count": 6, "types": [TYPE_INT, TYPE_INT, TYPE_INT, TYPE_VECTOR3, TYPE_VECTOR3, TYPE_BOOL], "ranges": {1: [1, 99]}},
 	Kind.PLAYER_STATE: {"count": 7, "types": [TYPE_FLOAT, TYPE_VECTOR3, TYPE_FLOAT, TYPE_FLOAT, TYPE_INT, TYPE_INT, TYPE_FLOAT],
 		"ranges": {3: [-1.5, 1.5], 6: [0.0, 1.0]}},
-	Kind.MONSTER_STATE: {"count": 5, "types": [TYPE_FLOAT, TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT, TYPE_FLOAT], "ranges": {3: [0, 15], 4: [0.0, 1.0]}},
+	# Field 3: the brain's state in the low 4 bits, TallBody.pose_code() above them.
+	Kind.MONSTER_STATE: {"count": 5, "types": [TYPE_FLOAT, TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT, TYPE_FLOAT], "ranges": {3: [0, 4095], 4: [0.0, 1.0]}},
 	Kind.ACTION: {"count": 2, "types": [TYPE_INT, TYPE_INT], "ranges": {0: [0, 7]}},
 	Kind.NOISE: {"count": 2, "types": [TYPE_INT, TYPE_VECTOR3], "ranges": {0: [0, 15]}},
 	Kind.EVENT: {"count": 2, "types": [TYPE_INT, TYPE_INT], "ranges": {0: [0, 15]}},

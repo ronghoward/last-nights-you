@@ -170,3 +170,38 @@ func test_the_ambush_spot_is_a_link_it_remembered() -> void:
 			if (candidate.a as Vector3).distance_to(spot) < 0.1 or (candidate.b as Vector3).distance_to(spot) < 0.1:
 				on_a_link = true
 		assert_true(on_a_link, "an ambush lies at a link end (AM)")
+
+
+func test_an_act_stops_it_and_a_chase_ends_the_act() -> void:
+	var tall := _tall()
+	add_child_autofree(tall)
+	tall.set_physics_process(false)
+	tall.present = true
+	tall.position = HouseLayout.room_centre(tall.layout.open_rooms(tall.nav.size)[0])
+	tall.brain.state = MonsterBrain.State.ROAM
+	tall._route = PackedVector3Array([tall.position, tall.position + Vector3(3, 0, 0)])
+	tall._step = 1
+	tall._act_in = 0.0
+	tall._choose_act(0.1)
+	assert_ne(tall.body.act, &"", "roaming unnoticed, it starts an act (G5)")
+	var before := tall.position
+	tall._act(0.5)
+	assert_eq(tall.position, before, "it stands still for it")
+	tall.brain.state = MonsterBrain.State.CHASE
+	tall._choose_act(0.1)
+	assert_eq(tall.body.act, &"", "a chase ends the act at once")
+	tall._act(0.1)
+	assert_gt(tall.position.distance_to(before), 0.1, "and it moves again")
+
+
+func test_running_low_does_not_lower_its_eyes() -> void:
+	var tall := _tall()
+	add_child_autofree(tall)
+	tall.set_physics_process(false)
+	tall.body.set_process(false)
+	tall.body.stance = &"run"
+	for i in 120:
+		tall.body.focus_point = tall.position + Vector3(0, 1.6, 3.0)
+		tall.body.animate(1.0 / 60.0)
+	assert_true(tall.body.is_down())
+	assert_gte(tall.eye_position().y, tall.position.y + TallOne.EYE_LEAST - 0.001, "G9")

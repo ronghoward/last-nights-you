@@ -988,3 +988,27 @@
 **Context**: CR9 release.
 
 ---
+
+## CR10 - Requirements Analysis (new change request)
+**Timestamp**: 2026-12-20T09:23:48Z
+**User Input**: "Can you now replace the monster in the game with this one. We also want to have realistic animations so it looks like he's really walking around and doing monster like activities"
+**AI Response**: Asked three questions in chat. Answers: approval mode "Auto-approve (Recommended)"; activities "Sniff and search, Peek and look around, Twitch and stretch, Scratch walls and furniture,  In addition to the above he should roar and grab us when he catches us"; chase style "Mix of both". Wrote `inception/requirements/change-request-10.md` (G1-G9). Workflow plan: monster, single unit; User Stories, Application Design, Units, Functional/NFR/Infra design skipped; Code Generation and Build and Test execute. Auto-approved; merging, pushing and releasing still need the user's word.
+**Context**: CR10 INCEPTION - Requirements Analysis + Workflow Planning, auto-approved. Branch `cr10-grinning-monster`.
+
+---
+
+## CR10 - Code Generation + Build and Test (auto-approved)
+**Timestamp**: 2026-12-20T09:43:04Z
+**User Input**: (none; auto-approve chosen for CR10)
+**AI Response**: Plan `construction/plans/grinning-monster-code-generation-plan.md` executed, steps 1-10 checked. Verification: GUT 164/164 (1861 asserts); coop_smoke both exit 0; autopilot seed=35 one night WON. Not verified: a person playing it, the new sounds by ear, plain graphics by eye, exports, two computers. Nothing committed, merged, pushed or released.
+**Context**: CR10 CONSTRUCTION - Code Generation and Build and Test complete.
+
+---
+
+## CR10 - commit
+**Timestamp**: 2026-12-20T09:46:02Z
+**User Input**: "approved"
+**AI Response**: (Answering "Do you want me to commit this to the branch now, or wait until you have tried it?") Committed to `cr10-grinning-monster`. Not merged, pushed or released. Not committed: claude-qwen4.sh, claude-qwen4-omlx.sh, kill-ollama.sh.
+**Context**: CR10 commit.
+
+---

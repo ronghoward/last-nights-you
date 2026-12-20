@@ -59,6 +59,7 @@
 | 7 | 2D title screen over a 3D pit backdrop replaces the walkable lobby; co-op starts when both press Ready (`inception/requirements/change-request-7.md`) | COMPLETE (auto-approved; GUT 139/139, coop_smoke PASS; released v2.3.0) |
 | 8 | Find co-op hosts on the local network (UDP broadcast beacon, found-games list in the Co-op panel, IPv6-safe addresses) (`inception/requirements/change-request-8.md`) | COMPLETE (auto-approved; GUT 150/150, coop_smoke auto + typed PASS; released v2.4.0; needs a two-computer check) |
 | 9 | Co-op players exist independently: no snap to the host, wake where you were after a fall or catch (`inception/requirements/change-request-9.md`) | COMPLETE (auto-approved; GUT 155/155, coop_smoke PASS with no corrections, autopilot WON; released v2.5.0) |
+| 10 | The grinning monster: Blender model, planted steps, idle acts, grab and roar (`inception/requirements/change-request-10.md`) | BUILT on `cr10-grinning-monster` (auto-approved; GUT 164/164, coop_smoke PASS, autopilot WON); committed, not merged or released; needs a playtest |
 | 3 | Remove shotgun, deeper procedural audio, heights (raised deck rooms + climb), player animations, multiplayer-ready architecture | IN PROGRESS (audio + heights done; animations and multiplayer architecture next) |
 
 ## Current Status

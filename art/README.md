@@ -1,0 +1,49 @@
+# Art: concept and prototype
+
+**This folder holds prototype / concept art and the Blender source of the monster.** The game does not load anything from here, and `.gdignore` keeps Godot from importing it or including it in builds.
+
+## Monster
+![Monster concept, version 1](monster-concept-v1.png)
+
+| | |
+|---|---|
+| File | `monster-concept-v1.png` (1024 x 1536) |
+| Status | Prototype / concept, version 1 |
+| Date | 2026-12-20 |
+| Made with | Qwen-Image-2.1, run locally through ComfyUI (AI-generated), seed 7302 |
+
+### Key features
+- **Smile**: the main source of the creepiness. A huge, lopsided, open grin with both corners pulled up past the sides of the face, one higher than the other.
+- **Eyes**: large, hollow black sockets with wrinkled rims.
+- **Head**: wide, pale, hairless and tilted to one side.
+- **Body**: tall and gaunt, with exposed ribs and a ridged spine.
+- **Limbs**: very long, thin arms, clawed hands, and three-toed clawed feet.
+
+### To settle before 3D modeling
+- Finger count: some fingers are hidden or overlap.
+- Lower legs: there is an extra ankle-like joint above the feet, which affects the rig.
+- Neck: the jaw hides most of it. An earlier draft had a longer, ribbed neck.
+- Teeth: currently fairly even. Thinner, more crooked teeth may be creepier.
+- Only one view exists. Front, side and back views are still needed.
+
+### 3D prototype
+![3D prototype, posed](monster-3d/preview-posed.png)
+
+The current 3D version, in `monster-3d/`, is the **source of the monster in the game** (change request 10). The game loads its own copy, `src/monster/model/monster.glb`; after a rebuild, copy the new file there.
+
+| File | What it is |
+|---|---|
+| `monster.blend` | Blender 5.3 file: mesh, teeth, claws and skeleton |
+| `monster.glb` | Export for Godot. Loads in Godot with its skeleton; the game animates it in code (`src/monster/tall_body.gd`) |
+| `build_monster.py` | The script that generates everything |
+| `preview-*.png` | Renders: front/side/back, head close-ups, head from the side and back, upper back, feet, posed |
+
+About 3 m tall, 55,418 triangles, 51 bones (including a `jaw` bone that opens the mouth). The skin uses two baked 4096 x 4096 textures (colour and normal map) stored inside the `.blend` and `.glb`; teeth and claws use vertex colours. This version uses four fingers (including the thumb) and three toes.
+
+Rebuild (overwrites files in the output folder, so hand edits to `monster.blend` there are lost):
+```bash
+blender --background --factory-startup --python build_monster.py -- <output folder>
+```
+
+### Source note
+The look was inspired by a reference drawing whose artist and license are not recorded here. Check its origin before using a close likeness in a released game.

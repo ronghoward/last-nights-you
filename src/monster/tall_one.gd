@@ -24,6 +24,10 @@ const CHECK_RANGE := 4.0
 const CHECK_TIME := 2.5
 const CHECK_EVERY := 40.0
 const HIDE_MEMORY := 30.0
+## It never sees from lower than this in the open, even running on all fours.
+const EYE_LEAST := 1.7
+## Seconds between idle acts.
+const ACT_EVERY := Vector2(8.0, 17.0)
 
 var nav: NavGraph
 var layout: HouseLayout
@@ -67,6 +71,11 @@ var _breath: AudioStreamPlayer3D
 var _crack_at := -1.0
 ## Player ids it saw this tick, for NightStats unseen-near time.
 var _seen_ids: Dictionary = {}
+## Idle acts are for show, so they draw from their own dice and leave the
+## seeded ones (routes, arrivals) as they were.
+var _show := RandomNumberGenerator.new()
+var _act_in := 6.0
+var _step_quiet := 0
 
 
 func setup(new_nav: NavGraph, new_layout: HouseLayout, new_memory: HabitMemory, is_gentle: bool, seed_value: int) -> void:
@@ -77,6 +86,8 @@ func setup(new_nav: NavGraph, new_layout: HouseLayout, new_memory: HabitMemory, 
 	brain = MonsterBrain.new(seed_value)
 	brain.gentle = gentle
 	_rng.seed = seed_value
+	_show.seed = seed_value + 1
+	body.beat.connect(_on_beat)
 	add_child(body)
 	visible = false
 
@@ -105,6 +116,15 @@ func head_position() -> Vector3:
 	return body.head_position() if body.is_inside_tree() else position + Vector3(0, HEAD, 0)
 
 
+## Where it sees from (CR10 G9): its head, but never from below furniture
+## height in the open just because it has dropped to its hands.
+func eye_position() -> Vector3:
+	var eye := head_position()
+	if not _crawling:
+		eye.y = maxf(eye.y, position.y + EYE_LEAST)
+	return eye
+
+
 func _physics_process(delta: float) -> void:
 	# The co-op guest renders this body from MONSTER_STATE and never simulates
 	# it (A1): no senses, no brain, no catching - Night drives the pose itself.
@@ -124,6 +144,7 @@ func _physics_process(delta: float) -> void:
 	brain.update(delta, senses)
 	if brain.state != before:
 		_on_state(before)
+	_choose_act(delta)
 	_plan()
 	_act(delta)
 	_check_hideouts(delta)
@@ -176,7 +197,7 @@ func _sense() -> Dictionary:
 	var seen: Array = []
 	var beam_seen := {}
 	var dazzled := -1
-	var eye := head_position()
+	var eye := eye_position()
 	for id: int in targets:
 		var target: Dictionary = targets[id]
 		var flags: int = target.flags
@@ -333,8 +354,60 @@ func _plan() -> void:
 	_routed_to = goal
 
 
+## Idle acts (CR10 G5): now and then, with nobody noticed, it stops to sniff
+## about, peer round, twitch, stretch or rake a wall. Noticing ends it at once.
+func _choose_act(delta: float) -> void:
+	var calm := brain.state in [MonsterBrain.State.ROAM, MonsterBrain.State.SEARCH, MonsterBrain.State.LISTEN, MonsterBrain.State.AMBUSH] \
+		and brain.alert < 0.35 and _checking < 0 and not _crawling and not _dropping and not _landing and not _on_link()
+	if not calm:
+		if body.act != &"":
+			body.stop_act()
+		return
+	if body.act != &"":
+		return
+	_act_in -= delta
+	if _act_in > 0.0:
+		return
+	_act_in = _show.randf_range(ACT_EVERY.x, ACT_EVERY.y)
+	var side := -1.0 if _show.randf() < 0.5 else 1.0
+	var wall := body.wall_side()
+	var choices: Array[StringName] = [&"sniff", &"peek", &"twitch", &"stretch"]
+	match brain.state:
+		MonsterBrain.State.SEARCH:
+			choices = [&"sniff", &"sniff", &"peek", &"twitch"]
+		MonsterBrain.State.AMBUSH:
+			choices = [&"peek", &"peek", &"twitch"]
+	if wall != 0.0 and brain.state != MonsterBrain.State.AMBUSH:
+		choices.append_array([&"scratch", &"scratch", &"scratch"])
+	var chosen: StringName = choices[_show.randi_range(0, choices.size() - 1)]
+	body.start_act(chosen, wall if chosen == &"scratch" else side)
+
+
+## The body's own moments, heard: footfalls, cracks, sniffs and claws.
+func _on_beat(kind: StringName) -> void:
+	if not visible or not is_inside_tree():
+		return
+	match kind:
+		&"step":
+			if Time.get_ticks_msec() - _step_quiet < 100 or body.stance in [&"crawl", &"climb"]:
+				return
+			_step_quiet = Time.get_ticks_msec()
+			Sound.play_at(&"wet_step", position, -11.0 if body.stance == &"run" else -14.0)
+		&"crack":
+			Sound.play_at(&"joint_crack", head_position(), -12.0)
+		&"sniff":
+			Sound.play_at(&"sniff", head_position(), -9.0)
+		&"scrape":
+			Sound.play_at(&"claw_scrape", position, -15.0)
+
+
 ## Walks the route: climbs, crawls and drops where the route leaves the floor.
 func _act(delta: float) -> void:
+	if body.act != &"":
+		# Busy with an act: it stands where it is, and is not stuck.
+		_stuck_time = 0.0
+		_stuck_from = position
+		return
 	var speed := brain.speed()
 	var moved := 0.0
 	var left := delta
@@ -377,10 +450,11 @@ func _act(delta: float) -> void:
 			_replans = 0
 		_stuck_time = 0.0
 		_stuck_from = position
+	# In a duct the sheet metal booms; elsewhere the footfalls come from the body.
 	_step_sound -= moved
-	if _step_sound <= 0.0 and moved > 0.0:
-		_step_sound = 1.4 if not _crawling else 0.7
-		Sound.play_at(&"vent_bang" if _crawling else &"wet_step", position, -10.0 if _crawling else -14.0)
+	if _crawling and _step_sound <= 0.0 and moved > 0.0:
+		_step_sound = 0.7
+		Sound.play_at(&"vent_bang", position, -10.0)
 	# The claws drag and scrape where the floor is hard, between the footfalls.
 	if not _crawling and brain.state in [MonsterBrain.State.STALK, MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF]:
 		_scrape_sound -= moved
@@ -453,7 +527,7 @@ func _check_hideouts(delta: float) -> void:
 
 ## Catching (C1-C2): close, in front, nothing between, not hidden (unless it saw you go into a vent).
 func _try_catch() -> void:
-	var eye := head_position()
+	var eye := eye_position()
 	for id: int in targets:
 		var target: Dictionary = targets[id]
 		if float(target.get("grace", 0.0)) > 0.0:
@@ -539,11 +613,14 @@ func _animate(_delta: float) -> void:
 		mouth = 0.1
 	body.stance = stance
 	body.mouth = mouth
-	# Folded small to fit the ducts.
-	var fold := 0.42 if _crawling else 1.0
-	body.scale = body.scale.lerp(Vector3.ONE * fold, 0.15)
+	fold()
 	var target: Dictionary = targets.get(brain.target_id, {})
 	body.focus_point = target.eye if not target.is_empty() and brain.alert > 0.3 else Vector3.INF
+
+
+## Folded small to fit the ducts.
+func fold() -> void:
+	body.scale = body.scale.lerp(Vector3.ONE * (0.42 if body.stance == &"crawl" else 1.0), 0.15)
 
 
 ## Whether it is on a ladder or net right now: between the two ends of one,

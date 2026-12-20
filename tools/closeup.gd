@@ -5,7 +5,7 @@ extends Node
 ## For a still picture: -- out=/some/file.jpg [stance=stand] [view=front|side|face|back] [mouth=0.5] [light=work]
 ## A vent instead, from outside its grate or crawling inside: -- out=/some/file.jpg vent=out|in
 
-const HELP := "Drag: orbit   Wheel: zoom   1 stand  2 listen  3 stalk  4 run  5 jumpscare  6 climb  7 drop  8 duck  9 check\nM mouth   F flashlight   L work light   W walk   H head close-up   Esc quit"
+const HELP := "Drag: orbit   Wheel: zoom   1 stand  2 listen  3 stalk  4 run  5 jumpscare  6 climb  7 drop  8 duck  9 check\nActs: Z sniff  X peek  C twitch  V stretch  B scratch\nM mouth   F flashlight   L work light   W walk   H head close-up   Esc quit"
 
 var backdrop: Backdrop
 var body := TallBody.new()
@@ -69,6 +69,8 @@ func _ready() -> void:
 				out = pair[1]
 			"stance":
 				body.stance = StringName(pair[1])
+			"act":
+				body.start_act(StringName(pair[1]))
 			"mouth":
 				body.mouth = float(pair[1])
 			"light":
@@ -184,6 +186,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_9:
 				body.stance = &"check"
 				walking = false
+			KEY_Z:
+				body.start_act(&"sniff")
+			KEY_X:
+				body.start_act(&"peek")
+			KEY_C:
+				body.start_act(&"twitch")
+			KEY_V:
+				body.start_act(&"stretch")
+			KEY_B:
+				body.start_act(&"scratch")
 			KEY_M:
 				body.mouth = 0.0 if body.mouth > 0.2 else (1.0 if body.stance == &"scare" else 0.45)
 			KEY_F:
