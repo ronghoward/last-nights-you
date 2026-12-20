@@ -1020,3 +1020,11 @@
 **Context**: CR10 CONSTRUCTION - follow-up.
 
 ---
+
+## CR10 - release v2.6.0
+**Timestamp**: 2026-12-20T10:46:35Z
+**User Input**: "push a release on github"
+**AI Response**: Bumped project.godot and export presets to 2.6.0. Built from clean clones: macOS zip (103 MB; bundle 2.6.0, signature valid, boots headless exit 0) and Windows exe (152 MB; not run on Windows). GUT 170/170 in a clean clone. Merged cr10-grinning-monster into main (fast-forward), tagged v2.6.0, pushed, published the GitHub release with both builds. Not committed: claude-qwen4.sh, claude-qwen4-omlx.sh, kill-ollama.sh.
+**Context**: CR10 release.
+
+---
