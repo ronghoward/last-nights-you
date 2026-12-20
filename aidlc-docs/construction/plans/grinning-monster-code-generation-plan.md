@@ -25,3 +25,10 @@ Requirements: `inception/requirements/change-request-10.md`. Auto-approved (user
 - Filmed on a plain floor: planted feet drift 0.1 cm walking, stalking and sprinting; worst hand drift 4.4 cm on all fours.
 - Frame time in one room at 1600x900: old and new both about 8.3 ms, the display's 120 fps cap, so any GPU difference below the cap was not measured. Script cost 0.06-0.09 ms a frame (was 0.02).
 - Not verified: a person playing it, how the roar and sniff sound, plain graphics by eye, exported builds, two real computers.
+
+## Follow-up: into the vents (G10)
+- [x] `tall_one.gd`: routes into, along and out of ducts; follows whoever he saw go in; catches only inside the duct
+- [x] `tall_body.gd`: the body tips along a shaft when crawling up or down
+- [x] `night.gd`: the prompt says "It is in the vent with you"
+- [x] 6 new tests; GUT 170/170 (1905 asserts), coop_smoke both exit 0, autopilot seed=35 one night WON
+- Found and fixed: any height between floors counted as a duct, so he crawled up ladders and through drops at 1.4 m/s. He now climbs at 1.8 m/s and drops at 7 m/s, as the constants always said.

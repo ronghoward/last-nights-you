@@ -24,6 +24,7 @@
 | G7 | On a catch his hands grab you, he pulls you to his face, the jaw opens wide and he roars. Gentle Sleep stays slower and quieter with no lunge; Reduce flashing keeps no flash and no shake |
 | G8 | The co-op guest sees the same stance and act as the host |
 | G9 | His rules are unchanged: speeds, senses, catching, routes. His eye height for sight never falls below 1.7 m in the open, so running on all fours does not blind him |
+| G10 | (Added 2026-12-20: "make the monster crawl in the vents with you when it sees you insted of just killin you") If he sees you go into a vent he crawls in after you, at your crawl speed. He can only catch you by reaching you inside the duct, or at the grate once you have lain there 1.5 s; never through the metal. Crawl out of the other end and he comes out behind you. If he did not see you go in, he does not know |
 
 ## Non-functional
 - Godot 4.7.2 / GDScript / GUT. The public face of `TallBody` (`stance`, `mouth`, `focus_point`, `moved`, `head_position()`) is kept.

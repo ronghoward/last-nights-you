@@ -26,6 +26,12 @@ const CHECK_EVERY := 40.0
 const HIDE_MEMORY := 30.0
 ## It never sees from lower than this in the open, even running on all fours.
 const EYE_LEAST := 1.7
+## A duct starts this far along a vent's path: before it, the path is still floor.
+const DUCT_LIP := 0.9
+## It knows you went into a vent if it saw you this recently.
+const SAW_YOU_ENTER := 2.5
+## You are safe from a grab at the grate for this long after climbing in.
+const GRATE_GRACE := 1.5
 ## Seconds between idle acts.
 const ACT_EVERY := Vector2(8.0, 17.0)
 
@@ -75,6 +81,11 @@ var _seen_ids: Dictionary = {}
 ## seeded ones (routes, arrivals) as they were.
 var _show := RandomNumberGenerator.new()
 var _act_in := 6.0
+## Whom it follows through a vent, or -1 (CR10 G10); when it last saw each
+## player, and when each went into a vent.
+var _following := -1
+var _saw_at := {}
+var _vent_since := {}
 var _step_quiet := 0
 
 
@@ -198,6 +209,7 @@ func _sense() -> Dictionary:
 	var beam_seen := {}
 	var dazzled := -1
 	var eye := eye_position()
+	var my_duct := duct_at(position)
 	for id: int in targets:
 		var target: Dictionary = targets[id]
 		var flags: int = target.flags
@@ -207,6 +219,10 @@ func _sense() -> Dictionary:
 		var strength := 0.0
 		if not hidden and their_eye.distance_to(eye) <= Senses.LIT_RANGE * 1.3:
 			strength = Senses.sight(eye, yaw, their_eye, _clear(eye, their_eye), (flags & Player.CROUCH_FLAG) != 0, moving, false, false)
+		if strength > 0.0:
+			_saw_at[id] = time
+		if _knows_in_vent(id, target, my_duct):
+			strength = 1.0
 		if strength > 0.0:
 			var look := Vector3(sin(float(target.yaw) + PI), 0, cos(float(target.yaw) + PI))
 			var to_me := (eye - their_eye) * Vector3(1, 0, 1)
@@ -233,6 +249,30 @@ func _sense() -> Dictionary:
 	senses.intercept = _intercept()
 	senses.ambush_spot = _ambush_spot()
 	return senses
+
+
+## Whether it knows this player is in a vent (VM3, CR10 G10): it saw them go
+## in while after them, or it is in the same duct. It keeps knowing until they
+## are out again.
+func _knows_in_vent(id: int, target: Dictionary, my_duct: Dictionary) -> bool:
+	if (int(target.flags) & Player.VENT_FLAG) == 0:
+		_vent_since.erase(id)
+		if _following == id:
+			# Out of the other end: it knows which way you went.
+			_following = -1
+			_saw_at[id] = time
+			brain.last_known = target.pos
+		return false
+	if not _vent_since.has(id):
+		_vent_since[id] = time
+	var after := brain.target_id == id and brain.state in [MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF, MonsterBrain.State.STALK]
+	if after and float(_vent_since[id]) - float(_saw_at.get(id, -INF)) < SAW_YOU_ENTER:
+		_following = id
+	elif not my_duct.is_empty() and _same_duct(my_duct, duct_at(target.pos, true)):
+		_following = id
+	elif not after and _following == id:
+		_following = -1
+	return _following == id
 
 
 func _clear(from: Vector3, to: Vector3) -> bool:
@@ -349,9 +389,97 @@ func _plan() -> void:
 	if _routed_to != Vector3.INF and goal.distance_to(_routed_to) < REPLAN and _step < _route.size():
 		return
 	var drops := brain.state in [MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF, MonsterBrain.State.AMBUSH]
-	_route = nav.path(position, goal, drops)
+	_route = _route_to(goal, drops)
 	_step = 1 if _route.size() > 1 else 0
 	_routed_to = goal
+
+
+## A route to `goal`, which may lie inside a duct, from where it is, which may
+## be inside one too: out by the better end, over the floor, in by the better end.
+func _route_to(goal: Vector3, drops: bool) -> PackedVector3Array:
+	var mine := duct_at(position)
+	var theirs := duct_at(goal)
+	if mine.is_empty() and theirs.is_empty():
+		return nav.path(position, goal, drops)
+	if _same_duct(mine, theirs):
+		return _through(mine.vent, mine.s, theirs.s)
+	var best := INF
+	var out_s := 0.0
+	var in_s := 0.0
+	for leave_s: float in ([0.0, mine.length] if not mine.is_empty() else [0.0]):
+		for enter_s: float in ([0.0, theirs.length] if not theirs.is_empty() else [0.0]):
+			var from := position if mine.is_empty() else Player.vent_point(mine.vent.path, leave_s)[0]
+			var to := goal if theirs.is_empty() else Player.vent_point(theirs.vent.path, enter_s)[0]
+			var cost := nav.route_distance(from, to, drops)
+			if not mine.is_empty():
+				cost += absf(float(mine.s) - leave_s) * NavGraph.CRAWL_COST
+			if not theirs.is_empty():
+				cost += absf(float(theirs.s) - enter_s) * NavGraph.CRAWL_COST
+			if cost < best:
+				best = cost
+				out_s = leave_s
+				in_s = enter_s
+	if best == INF:
+		return PackedVector3Array()
+	var route := PackedVector3Array()
+	var start := position
+	if not mine.is_empty():
+		route.append_array(_through(mine.vent, mine.s, out_s))
+		start = route[route.size() - 1]
+	var finish := goal if theirs.is_empty() else Player.vent_point(theirs.vent.path, in_s)[0]
+	route.append_array(nav.path(start, finish, drops))
+	if not theirs.is_empty():
+		route.append_array(_through(theirs.vent, in_s, theirs.s))
+	return route
+
+
+## The points along a vent from one distance on its path to another.
+static func _through(vent: Dictionary, from_s: float, to_s: float) -> PackedVector3Array:
+	var path: PackedVector3Array = vent.path
+	var corners := PackedVector3Array()
+	var s := 0.0
+	for i in path.size():
+		if i > 0:
+			s += path[i].distance_to(path[i - 1])
+		if s > minf(from_s, to_s) + 0.01 and s < maxf(from_s, to_s) - 0.01:
+			corners.append(path[i])
+	if to_s < from_s:
+		corners.reverse()
+	var points := PackedVector3Array([Player.vent_point(path, from_s)[0]])
+	points.append_array(corners)
+	points.append(Player.vent_point(path, to_s)[0])
+	return points
+
+
+## The duct a point lies in: {vent, s, length}, s metres along its path, or {}.
+## `to_the_grate` counts the stretch of floor before each grate as well.
+func duct_at(at: Vector3, to_the_grate := false) -> Dictionary:
+	var best := {}
+	var nearest := 0.8 if to_the_grate else 0.25
+	for vent: Dictionary in layout.vent_rooms.get(HouseLayout.room_at(at), []):
+		if vent.stage > nav.size:
+			continue
+		var path: PackedVector3Array = vent.path
+		var length := HouseLayout.vent_length(vent)
+		var s := 0.0
+		for i in range(1, path.size()):
+			var piece := path[i].distance_to(path[i - 1])
+			var on := Geometry3D.get_closest_point_to_segment(at, path[i - 1], path[i])
+			var along := s + on.distance_to(path[i - 1])
+			if on.distance_to(at) < nearest and (to_the_grate or (along > DUCT_LIP and along < length - DUCT_LIP)):
+				nearest = on.distance_to(at)
+				best = {"vent": vent, "s": along, "length": length}
+			s += piece
+	return best
+
+
+static func _same_duct(a: Dictionary, b: Dictionary) -> bool:
+	return not a.is_empty() and not b.is_empty() and int(a.vent.id) == int(b.vent.id)
+
+
+## Whether it is in the metal with someone at `pos` (the prompt says so).
+func shares_duct(pos: Vector3) -> bool:
+	return present and _same_duct(duct_at(position), duct_at(pos, true))
 
 
 ## Idle acts (CR10 G5): now and then, with nobody noticed, it stops to sniff
@@ -411,6 +539,7 @@ func _act(delta: float) -> void:
 	var speed := brain.speed()
 	var moved := 0.0
 	var left := delta
+	var was_crawling := _crawling
 	_crawling = false
 	_dropping = false
 	while _step < _route.size() and speed > 0.0 and left > 0.0:
@@ -437,6 +566,11 @@ func _act(delta: float) -> void:
 			moved += reach
 			left = 0.0
 	body.moved = moved
+	if _crawling and not was_crawling:
+		# The grate swings: from inside, that is the sound to dread.
+		Sound.play_at(&"grate", position, -5.0)
+		if _following >= 0:
+			Sound.play_at(&"rasp", position, -8.0)
 	# Never stuck (SP5): re-plan, and in the end slip ahead unseen.
 	_stuck_time += delta
 	if _stuck_time >= 3.0:
@@ -472,8 +606,7 @@ func _act(delta: float) -> void:
 
 
 func _is_duct(at: Vector3) -> bool:
-	var above := at.y - HouseLayout.floor_y(HouseLayout.level_at(at.y))
-	return absf(above - HouseLayout.VENT_Y) < 0.05 or (above > HouseLayout.VENT_Y + 0.05 and above < HouseLayout.HEIGHT - 0.5)
+	return not duct_at(at).is_empty()
 
 
 func _is_drop(at: Vector3) -> bool:
@@ -525,26 +658,42 @@ func _check_hideouts(delta: float) -> void:
 			return
 
 
-## Catching (C1-C2): close, in front, nothing between, not hidden (unless it saw you go into a vent).
+## Catching (C1-C2): close, in front, nothing between, not hidden. In a vent it
+## has to be in the duct with you and reach you there (CR10 G10): it never takes
+## you through the metal, from outside or from within.
 func _try_catch() -> void:
 	var eye := eye_position()
+	var my_duct := duct_at(position)
 	for id: int in targets:
 		var target: Dictionary = targets[id]
 		if float(target.get("grace", 0.0)) > 0.0:
 			continue
 		var flags: int = target.flags
 		var in_vent := (flags & Player.VENT_FLAG) != 0
-		var hunting := brain.state in [MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF] and brain.target_id == id
-		if (flags & Player.HIDDEN_FLAG) != 0 and not (in_vent and hunting):
-			continue
 		var pos: Vector3 = target.pos
-		var reach := VENT_REACH if in_vent else REACH
+		if in_vent:
+			var their_duct := duct_at(pos, true)
+			var caught := false
+			if _same_duct(my_duct, their_duct):
+				caught = absf(float(my_duct.s) - float(their_duct.s)) <= VENT_REACH
+			elif my_duct.is_empty() and not their_duct.is_empty() and _following == id:
+				# Still lying at the grate: it reaches in, but not as you climb in.
+				var at_grate := float(their_duct.s) <= DUCT_LIP or float(their_duct.s) >= float(their_duct.length) - DUCT_LIP
+				caught = at_grate and pos.distance_to(position) <= VENT_REACH and time - float(_vent_since.get(id, time)) > GRATE_GRACE
+			if caught:
+				caught_player.emit(id)
+				_after_catch()
+				return
+			continue
+		if (flags & Player.HIDDEN_FLAG) != 0 or not my_duct.is_empty():
+			continue
+		var reach := REACH
 		var flat := Vector2(pos.x - position.x, pos.z - position.z)
 		if flat.length() > reach or absf(pos.y - position.y) > 1.5:
 			continue
 		if flat.length() > 0.3 and absf(Vector2(sin(yaw), cos(yaw)).angle_to(flat)) > CATCH_ANGLE:
 			continue
-		if not in_vent and not _clear(eye, target.eye):
+		if not _clear(eye, target.eye):
 			continue
 		caught_player.emit(id)
 		_after_catch()
@@ -553,6 +702,8 @@ func _try_catch() -> void:
 
 ## Walks off, so a partner waking nearby is not caught at once (C3).
 func _after_catch() -> void:
+	_following = -1
+	_saw_at.clear()
 	brain.alert = 0.3
 	brain.state = MonsterBrain.State.SEARCH
 	var far := _roam_goal()
@@ -620,7 +771,7 @@ func _animate(_delta: float) -> void:
 
 ## Folded small to fit the ducts.
 func fold() -> void:
-	body.scale = body.scale.lerp(Vector3.ONE * (0.42 if body.stance == &"crawl" else 1.0), 0.15)
+	body.scale = body.scale.lerp(Vector3.ONE * (0.48 if body.stance == &"crawl" else 1.0), 0.15)
 
 
 ## Whether it is on a ladder or net right now: between the two ends of one,

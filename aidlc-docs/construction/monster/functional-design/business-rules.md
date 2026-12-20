@@ -111,5 +111,5 @@ Spots are a link top, or the rim above a drop gap, that the players used on 2 or
 |---|---|
 | VM1 | It uses VENT links in its routes like doors. Crawl speed 1.4 m/s, the same as yours, in every state (Gentle Sleep: x0.8, as SP2) |
 | VM2 | Body: it folds into the duct on its elbows and knees, the head low, claws reaching ahead and scraping the metal (a loud positional sound, heard from both grates) |
-| VM3 | Chasing into a vent: it follows the target in. If you hide still in a duct (VT7) and it did not see or hear you enter, it does not know you are there; if it did, it crawls in after you and can catch you (C1 with reach 1.2 m in a duct) |
+| VM3 | Chasing into a vent: it follows the target in. If you hide still in a duct (VT7) and it did not see or hear you enter, it does not know you are there; if it did, it crawls in after you and can catch you (C1 with reach 1.2 m in a duct) | **CR10 G10**: he must be in the same duct and within reach along it; never through the metal. He knows you are in there if he saw you within 2.5 s of you going in, or shares the duct with you |
 | VM4 | Hearing: noise inside a duct reaches it by route through the duct and out of the grates (H2); it treats a vent bang heard as a strong lead (strength x1.2) |

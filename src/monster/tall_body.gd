@@ -359,6 +359,9 @@ func _step(delta: float) -> void:
 	if distance > 0.0001:
 		_heading = _heading.lerp(travel / distance, 1.0 - exp(-delta * 14.0))
 	_speed = lerpf(_speed, distance / delta, 1.0 - exp(-delta * 9.0))
+	# Crawling up or down a shaft, the whole body tips along it.
+	var steep := -asin(clampf(_heading.y, -0.97, 0.97)) if stance == &"crawl" else 0.0
+	rotation.x = lerpf(rotation.x, steep, 1.0 - exp(-delta * 7.0))
 	var scaled := global_basis.y.length()
 	_walking = lerpf(_walking, clampf(_speed / (0.7 * scaled), 0.0, 1.0), 1.0 - exp(-delta * 7.0))
 	var cycle := float(_hold.cycle) * scaled

@@ -1012,3 +1012,11 @@
 **Context**: CR10 commit.
 
 ---
+
+## CR10 - follow-up: the monster follows into vents
+**Timestamp**: 2026-12-20T10:02:06Z
+**User Input**: "make the monster crawl in the vents with you when it sees you insted of just killin you"
+**AI Response**: Treated as a follow-up to CR10 under its auto-approve. Cause: routes could not end inside a duct, so he stood beside it and caught through the metal. Added G10 and built it; GUT 170/170, coop_smoke both exit 0, autopilot WON. Not committed yet; not merged, pushed or released.
+**Context**: CR10 CONSTRUCTION - follow-up.
+
+---

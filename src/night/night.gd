@@ -375,7 +375,7 @@ func _update_interaction(delta: float) -> void:
 			_leave_hideout()
 		return
 	if player.in_vent():
-		hud.prompt = "Hidden in the vent" if player.vent_hidden() else ""
+		hud.prompt = "It is in the vent with you" if tall.shares_duct(player.position) else ("Hidden in the vent" if player.vent_hidden() else "")
 		return
 	var mouth := _vent_mouth_near()
 	if not mouth.is_empty() and target == null:
