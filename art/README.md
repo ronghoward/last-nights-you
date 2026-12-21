@@ -69,3 +69,21 @@ blender --background --factory-startup --python build_hollow.py -- <output folde
 For a quick draft, set `HOLLOW_QUICK=1` (coarser sculpt, small textures); `HOLLOW_SHOTS=front,head-gape` renders only the named previews.
 
 See it in the game: `godot --path . res://tools/closeup.tscn -- model=hollow` (add `night=monster` or `night=scare` to see it on a waterpark night or catching you).
+
+## The dreamer (change request 15)
+![The dreamer](character-3d/preview-34.png)
+
+The player character, seen by a co-op partner. The outfit and build follow a reference photo: a grey polo with a chest pocket and three buttons, dark straight-leg jeans, blue canvas low-top sneakers with white soles, short hair and a goatee. The face is a generic, original one, not a portrait of the person in the photo.
+
+| File | What it is |
+|---|---|
+| `character-3d/build_dreamer.py` | The build script (sculpt, vertex colours, rig, previews) |
+| `character-3d/dreamer.blend`, `dreamer.glb` | Blender file and Godot export; the game loads `src/house/model/dreamer.glb` |
+| `character-3d/preview-*.png` | Front, side, back, three-quarter, face, feet, mid-stride |
+
+About 26,000 triangles and 17 bones, one per joint that `src/house/person_body.gd` animates. The arms are sculpted separately from the body so a hand never pulls the hips with it; each part only follows its own bones. Colours are vertex colours (stored linear). Build time is about 5 seconds.
+
+```bash
+blender --background --factory-startup --python build_dreamer.py -- <output folder>
+```
+See it in the game: `godot --path . res://tools/closeup.tscn -- night=partner pose=walk` (also idle, run, crouch, climb, crawl, slide, hide).

@@ -1,22 +1,22 @@
 class_name PersonBody
 extends Node3D
-## A dreamer's body, seen by the partner. Everything is generated from capsules,
-## boxes and spheres over a joint hierarchy, the way TallBody does it - but this
-## is a person, so it stays simple: a stylised figure that walks, runs, crouches,
-## jumps, climbs, mantes, digs, hides and crawls. Faces +Z. Its owner sets
-## `stance` and `moved`; `name_anchor` is where the partner hangs the name tag.
+## A dreamer's body, seen by the partner: the modelled dreamer (CR15,
+## model/dreamer.glb - grey polo, dark jeans, blue canvas sneakers) skinned to a
+## joint hierarchy the code animates: it walks, runs, crouches, jumps, climbs,
+## mantles, digs, hides, crawls and slides. Each bone follows its joint. Faces +Z.
+## Its owner sets `stance` and `moved`; `name_anchor` is where the partner hangs
+## the name tag.
 
 const HIP := 0.92
 const TORSO := 0.55
 const NECK := 0.08
 const HEAD_R := 0.105
-const SHOULDER := 0.17
+const SHOULDER := 0.20
+const MODEL := "res://src/house/model/dreamer.glb"
 const UPPER_ARM := 0.27
 const FOREARM := 0.25
 const THIGH := 0.42
 const SHIN := 0.40
-const ARM_R := 0.045
-const LEG_R := 0.06
 
 ## Animation ids carried on the wire (PLAYER_STATE's `anim` field is an int).
 const ANIMS := {
@@ -42,10 +42,6 @@ const STANCES := {
 	&"slide": [0.30, -1.15, 0.40, 0.20],
 }
 
-static var _skin: StandardMaterial3D
-static var _shirt: StandardMaterial3D
-static var _pants: StandardMaterial3D
-static var _meshes: Dictionary[StringName, Mesh] = {}
 
 ## &"idle", &"walk", &"run", &"crouch", &"jump", &"fall", &"climb", &"mantle",
 ## &"dig", &"hide" or &"crawl".
@@ -66,6 +62,14 @@ var _legs: Array[Node3D] = []
 var _knees: Array[Node3D] = []
 var _arms: Array[Node3D] = []
 var _elbows: Array[Node3D] = []
+var _ankles: Array[Node3D] = []
+var _wrists: Array[Node3D] = []
+## The model's skeleton, and for each bone: {bone, joint, from} where `from`
+## turns the joint's pose into the bone's (both in this body's space).
+var _skeleton: Skeleton3D
+var _model: Node3D
+var _bones: Array[Dictionary] = []
+var _skeleton_from := Transform3D.IDENTITY
 
 var _time := 0.0
 var _phase := 0.0
@@ -98,6 +102,10 @@ func _rebuild() -> void:
 	_knees = []
 	_arms = []
 	_elbows = []
+	_ankles = []
+	_wrists = []
+	_bones = []
+	_skeleton = null
 	_build()
 
 
@@ -105,35 +113,96 @@ func _build() -> void:
 	add_child(_hips)
 	_hips.position.y = HIP
 	_hips.add_child(_spine)
-	_part(&"torso", _spine, Vector3(0, TORSO * 0.5, 0))
 	_spine.add_child(_chest)
 	_chest.position = Vector3(0, TORSO, 0)
 	_chest.add_child(_neck)
 	_neck.position = Vector3(0, 0.02, 0)
-	_part(&"neck", _neck, Vector3(0, NECK * 0.5, 0))
 	_neck.add_child(_head)
 	_head.position = Vector3(0, NECK, 0)
-	_part(&"head", _head)
 	name_anchor.position = Vector3(0, HEAD_R * 2.2, 0)
 	_head.add_child(name_anchor)
 	for side: float in [-1.0, 1.0]:
 		var leg := _joint(_hips, Vector3(side * 0.09, -0.02, 0))
-		_part(&"thigh", leg, Vector3(0, -THIGH * 0.5, 0))
 		var knee := _joint(leg, Vector3(0, -THIGH, 0))
-		_part(&"shin", knee, Vector3(0, -SHIN * 0.5, 0))
 		var ankle := _joint(knee, Vector3(0, -SHIN, 0))
-		_part(&"foot", ankle, Vector3(0, -0.03, 0.04))
 		_legs.append(leg)
 		_knees.append(knee)
+		_ankles.append(ankle)
 
 		var arm := _joint(_chest, Vector3(side * SHOULDER, -0.02, 0))
-		_part(&"upper_arm", arm, Vector3(0, -UPPER_ARM * 0.5, 0))
 		var elbow := _joint(arm, Vector3(0, -UPPER_ARM, 0))
-		_part(&"forearm", elbow, Vector3(0, -FOREARM * 0.5, 0))
 		var wrist := _joint(elbow, Vector3(0, -FOREARM, 0))
-		_part(&"hand", wrist)
 		_arms.append(arm)
 		_elbows.append(elbow)
+		_wrists.append(wrist)
+	_dress()
+
+
+## Puts on the model and ties each of its bones to a joint (CR15 D2).
+func _dress() -> void:
+	_model = (load(MODEL) as PackedScene).instantiate()
+	add_child(_model)
+	_skeleton = _model.find_children("*", "Skeleton3D", true, false)[0]
+	for mesh: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		mesh.layers = HouseBuilder.MOVING_LAYER
+		mesh.lod_bias = 1.0 if detailed else 0.3
+		mesh.extra_cull_margin = 1.0
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.mesh.surface_get_material(surface) as BaseMaterial3D
+			if material:
+				material.vertex_color_use_as_albedo = true
+				material.albedo_color = Color.WHITE
+	var joints := {&"hips": _hips, &"spine": _spine, &"chest": _chest, &"neck": _neck, &"head": _head}
+	for i in 2:
+		var tail := "_L" if i == 1 else "_R"
+		joints[StringName("thigh" + tail)] = _legs[i]
+		joints[StringName("shin" + tail)] = _knees[i]
+		joints[StringName("foot" + tail)] = _ankles[i]
+		joints[StringName("upper_arm" + tail)] = _arms[i]
+		joints[StringName("forearm" + tail)] = _elbows[i]
+		joints[StringName("hand" + tail)] = _wrists[i]
+	_skeleton_from = _in_body(_skeleton)
+	var order: Array[int] = []
+	for bone in _skeleton.get_bone_count():
+		order.append(bone)
+	# Parents before children, so each bone's pose is set after its parent's.
+	order.sort_custom(func(a: int, b: int) -> bool: return _depth(a) < _depth(b))
+	for bone in order:
+		var key := StringName(_skeleton.get_bone_name(bone).replace(".", "_"))
+		if not joints.has(key):
+			continue
+		var joint: Node3D = joints[key]
+		var rest := _skeleton_from * _skeleton.get_bone_global_rest(bone)
+		_bones.append({"bone": bone, "joint": joint, "from": _in_body(joint).affine_inverse() * rest})
+
+
+func _depth(bone: int) -> int:
+	var depth := 0
+	var parent := _skeleton.get_bone_parent(bone)
+	while parent >= 0:
+		depth += 1
+		parent = _skeleton.get_bone_parent(parent)
+	return depth
+
+
+## A node's transform in this body's own space.
+func _in_body(node: Node3D) -> Transform3D:
+	var at := node.transform
+	var parent := node.get_parent() as Node3D
+	while parent != null and parent != self:
+		at = parent.transform * at
+		parent = parent.get_parent() as Node3D
+	return at
+
+
+## Every bone where its joint now is.
+func _pose_bones() -> void:
+	if _skeleton == null:
+		return
+	var into := _skeleton_from.affine_inverse()
+	for tie: Dictionary in _bones:
+		var pose := into * _in_body(tie.joint) * (tie.from as Transform3D)
+		_skeleton.set_bone_global_pose(int(tie.bone), pose)
 
 
 func _process(delta: float) -> void:
@@ -171,6 +240,7 @@ func animate(delta: float) -> void:
 
 	# The head stays level and looks ahead.
 	_head.rotation = Vector3(-_lean * 0.6, sin(_time * 0.7) * 0.03, 0)
+	_pose_bones()
 
 
 func _animate_leg(i: int, side: float, step: float, rest_bend: float) -> void:
@@ -244,104 +314,3 @@ func _joint(parent: Node3D, at: Vector3) -> Node3D:
 	joint.position = at
 	parent.add_child(joint)
 	return joint
-
-
-## A mesh part hung from `parent`. `offset` moves it so a capsule bone runs down
-## -Y from the joint instead of straddling it.
-func _part(id: StringName, parent: Node3D, offset := Vector3.ZERO) -> MeshInstance3D:
-	var part := MeshInstance3D.new()
-	part.mesh = _mesh(id)
-	part.position = offset
-	part.layers = HouseBuilder.MOVING_LAYER
-	parent.add_child(part)
-	return part
-
-
-static func _material(id: StringName) -> StandardMaterial3D:
-	match id:
-		&"skin":
-			if _skin == null:
-				_skin = StandardMaterial3D.new()
-				_skin.albedo_color = Color(0.76, 0.58, 0.48)
-				_skin.roughness = 0.7
-			return _skin
-		&"shirt":
-			if _shirt == null:
-				_shirt = StandardMaterial3D.new()
-				_shirt.albedo_color = Color(0.30, 0.40, 0.50)
-				_shirt.roughness = 0.85
-			return _shirt
-		&"pants":
-			if _pants == null:
-				_pants = StandardMaterial3D.new()
-				_pants.albedo_color = Color(0.24, 0.24, 0.30)
-				_pants.roughness = 0.85
-			return _pants
-	return _shirt
-
-
-static func _mesh(id: StringName, detailed := true) -> Mesh:
-	var key := StringName("%s/%s" % [id, "hi" if detailed else "lo"])
-	if not _meshes.has(key):
-		_meshes[key] = _make(id, detailed)
-	return _meshes[key]
-
-
-static func _make(id: StringName, detailed := true) -> Mesh:
-	var segments := 12 if detailed else 6
-	match id:
-		&"torso":
-			var box := BoxMesh.new()
-			box.size = Vector3(0.34, TORSO + 0.1, 0.20)
-			box.material = _material(&"shirt")
-			return box
-		&"neck":
-			var neck := CylinderMesh.new()
-			neck.top_radius = 0.05
-			neck.bottom_radius = 0.06
-			neck.height = NECK + 0.04
-			neck.radial_segments = segments
-			neck.material = _material(&"skin")
-			return neck
-		&"head":
-			var head := SphereMesh.new()
-			head.radius = HEAD_R
-			head.height = HEAD_R * 2.0
-			head.radial_segments = segments
-			head.rings = segments / 2
-			head.material = _material(&"skin")
-			return head
-		&"thigh":
-			return _capsule(THIGH, LEG_R, _material(&"pants"), segments)
-		&"shin":
-			return _capsule(SHIN, LEG_R * 0.85, _material(&"pants"), segments)
-		&"foot":
-			var box := BoxMesh.new()
-			box.size = Vector3(0.09, 0.06, 0.20)
-			box.material = _material(&"pants")
-			return box
-		&"upper_arm":
-			return _capsule(UPPER_ARM, ARM_R, _material(&"shirt"), segments)
-		&"forearm":
-			return _capsule(FOREARM, ARM_R * 0.9, _material(&"skin"), segments)
-		&"hand":
-			var ball := SphereMesh.new()
-			ball.radius = ARM_R * 1.1
-			ball.height = ARM_R * 2.2
-			ball.radial_segments = segments
-			ball.rings = segments / 2
-			ball.material = _material(&"skin")
-			return ball
-		_:
-			return _capsule(0.2, ARM_R, _material(&"shirt"), segments)
-
-
-## A capsule hanging from its top joint, centred so the bone runs down -Y.
-static func _capsule(length: float, radius: float, mat: StandardMaterial3D, segments: int) -> CapsuleMesh:
-	var cap := CapsuleMesh.new()
-	cap.radius = radius
-	cap.height = length + radius * 2.0
-	cap.radial_segments = segments
-	cap.rings = maxi(2, segments / 2)
-	cap.material = mat
-	return cap

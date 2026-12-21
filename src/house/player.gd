@@ -414,8 +414,9 @@ func _ready() -> void:
 	batch.add(&"cylinder", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3(0.034, 0.2, 0.034)), Vector3(0, -0.08, -0.06)), Color(0.12, 0.12, 0.13), MeshBatch.Pattern.PLAIN)
 	batch.add(&"cylinder", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3(0.05, 0.06, 0.05)), Vector3(0, -0.08, -0.18)), Color(0.85, 0.2, 0.12))
 	batch.add(&"cylinder", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3(0.042, 0.01, 0.042)), Vector3(0, -0.08, -0.212)), Color(1.0, 0.95, 0.85), MeshBatch.Pattern.PLAIN, 1.6)
-	# Your own hand round the torch, and a pyjama sleeve back to the elbow.
-	var skin := Color(0.86, 0.68, 0.58)
+	# Your own hand round the torch, and your bare forearm back to the elbow (CR15 D4:
+	# the dreamer's brown skin; the polo's short sleeve is out of sight).
+	var skin := Color(0.42, 0.27, 0.19)
 	batch.ball(Vector3(0.0, -0.105, 0.0), Vector3(0.085, 0.07, 0.09), skin)
 	for i in 4:
 		batch.add(&"cylinder", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3(0.019, 0.05, 0.019)), Vector3(-0.026 + i * 0.017, -0.095 + absf(i - 1.5) * 0.004, -0.04)), skin)
@@ -425,8 +426,7 @@ func _ready() -> void:
 	var sleeve := elbow - wrist
 	var along := Basis(Quaternion(Vector3.UP, sleeve.normalized()))
 	batch.add(&"cylinder", Transform3D(along * Basis.from_scale(Vector3(0.062, 0.05, 0.062)), wrist + sleeve.normalized() * 0.03), skin)
-	batch.add(&"cylinder", Transform3D(along * Basis.from_scale(Vector3(0.1, sleeve.length(), 0.1)), wrist + sleeve * 0.5 + sleeve.normalized() * 0.04), Color(0.46, 0.52, 0.68), MeshBatch.Pattern.WOOD)
-	batch.add(&"cylinder", Transform3D(along * Basis.from_scale(Vector3(0.106, 0.025, 0.106)), wrist + sleeve.normalized() * 0.06), Color(0.82, 0.84, 0.9))
+	batch.add(&"cylinder", Transform3D(along * Basis.from_scale(Vector3(0.07, sleeve.length(), 0.074)), wrist + sleeve * 0.5 + sleeve.normalized() * 0.04), skin.darkened(0.04))
 	_torch_model = batch.commit()
 	_torch_model.layers = HouseBuilder.MOVING_LAYER
 	_torch_model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -1243,3 +1243,19 @@
 **Context**: OPERATIONS - release v2.8.0 (user instruction).
 
 ---
+
+## CR15 - Request and answers
+**Timestamp**: 2026-12-21T13:20:00Z
+**User Input**: "can you make me a 3d model for our character,[Image #2]" (reference photo: man in grey polo, dark jeans, blue canvas sneakers). Answers: use = "Co-op partner body (Recommended), First-person arms"; approval = "Auto-approve (Recommended)"
+**AI Response**: Branch `cr15-character`. Wrote `inception/requirements/change-request-15.md` (D1-D5): outfit and build from the reference, a generic original face (the reference is a real person). Auto-approved.
+**Context**: CR15 INCEPTION.
+
+---
+
+## CR15 - Code Generation and Build and Test
+**Timestamp**: 2026-12-21T14:00:00Z
+**User Input**: (none; auto-approved)
+**AI Response**: Built `art/character-3d/build_dreamer.py` (iterated: lofted torso, separate arm field and per-part bone limits to stop arms dragging the hips, linear colours, generic face); wired into PersonBody (bones follow joints) and the first-person hand. Verified GUT 193/193, coop_smoke host and guest PASS, in-game stills. Committing on `cr15-character`.
+**Context**: CR15 CONSTRUCTION - auto-approved.
+
+---

@@ -49,6 +49,9 @@ func _ready() -> void:
 	if vent_view.begins_with("hall"):
 		_show_hall()
 		return
+	if vent_view == "partner":
+		_show_partner()
+		return
 	if vent_view != "":
 		_show_vent()
 		return
@@ -186,6 +189,45 @@ func _show_hall() -> void:
 			player.look_towards(Vector3(26.0, 2.0, 26.0))
 
 
+## The dreamer as your co-op partner sees them (CR15): `night=partner
+## pose=walk|run|idle|crouch|climb|crawl|slide|hide`, in the ball-pit on night 1.
+var partner_body: PersonBody
+var partner_walks := false
+
+
+func _show_partner() -> void:
+	vent_night = Night.new()
+	vent_night.setup(RunState.begin(11, false))
+	add_child(vent_night)
+	var player := vent_night.player
+	player.driver = func(_p: Player, _d: float) -> Dictionary: return {"dir": Vector3.ZERO, "run": false, "crouch": false}
+	player.set_flashlight(true)
+	vent_night.tall.set_physics_process(false)
+	vent_night.tall.visible = false
+	var pose := &"idle"
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("pose="):
+			pose = StringName(argument.substr(5))
+	partner_body = PersonBody.new()
+	partner_body.stance = pose
+	partner_walks = pose in [&"walk", &"run", &"crouch", &"crawl"]
+	var ahead := -Basis(Vector3.UP, player.yaw).z
+	vent_night.add_child(partner_body)
+	partner_body.position = player.position + ahead * 2.6
+	partner_body.rotation.y = atan2(ahead.x, ahead.z) + PI - 0.6
+	player.look_towards(partner_body.position + Vector3(0, 1.0, 0))
+	var lamp := OmniLight3D.new()
+	lamp.position = player.position + Vector3(0.5, 2.2, 0)
+	lamp.light_energy = 1.4
+	lamp.omni_range = 6.0
+	vent_night.add_child(lamp)
+
+
+func _walk_partner(delta: float) -> void:
+	if partner_body and partner_walks:
+		partner_body.moved = delta * (4.5 if partner_body.stance == &"run" else 1.4)
+
+
 ## A night with the Tall One standing in view, or catching you.
 func _show_monster() -> void:
 	vent_night = Night.new()
@@ -277,6 +319,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_walk_partner(delta)
 	frames += 1
 	if vent_night:
 		shot_time += delta
