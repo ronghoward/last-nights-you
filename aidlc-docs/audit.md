@@ -1259,3 +1259,11 @@
 **Context**: CR15 CONSTRUCTION - auto-approved.
 
 ---
+
+## CR15 - Release v2.9.0
+**Timestamp**: 2026-12-21T14:15:00Z
+**User Input**: "merge it and push a new release"
+**AI Response**: Merging `cr15-character` into `main` (fast-forward), bumping 2.8.0 -> 2.9.0, tagging v2.9.0, exporting macOS zip and Windows exe, creating the GitHub release, pushing.
+**Context**: OPERATIONS - release v2.9.0 (user instruction).
+
+---
