@@ -20,7 +20,7 @@ const STATE_RATE := 1.0 / 30.0
 const MONSTER_RATE := 1.0 / 20.0
 ## NOISE kinds carried on the wire (N4): the guest sends the kind and the spot;
 ## the host looks the loudness up in Player.LOUDNESS.
-const NOISE_KINDS: Array[StringName] = [&"hide", &"vent", &"vent_creep", &"grate", &"jump", &"land", &"gasp", &"breath", &"flash_click", &"spray"]
+const NOISE_KINDS: Array[StringName] = [&"hide", &"vent", &"vent_creep", &"grate", &"jump", &"land", &"gasp", &"breath", &"flash_click", &"spray", &"slide", &"slide_kick", &"splash"]
 ## ACTION kinds (guest -> host, A2): dig a key free, or go into a hideout.
 const ACTION_DIG := 0
 const ACTION_HIDE := 1
@@ -395,6 +395,17 @@ func _update_interaction(delta: float) -> void:
 	if player.in_vent():
 		hud.prompt = "It is in the vent with you" if tall.shares_duct(player.position) else ("Hidden in the vent" if player.vent_hidden() else "")
 		return
+	if player.in_slide():
+		# Stuck at the clog (CR14 S4): kick through, or climb back out.
+		hud.prompt = "Stuck.  Hold %s  Kick through    Hold %s  Climb back" % [Controls.label(&"move_forward"), Controls.label(&"move_back")] if player.stuck else ""
+		return
+	var chute := _slide_mouth_near()
+	if not chute.is_empty() and target == null:
+		hud.prompt = "%s  Slide%s" % [Controls.label(&"interact"), "  (out of order)" if chute.kind == WaterHall.BROKEN else ""]
+		if pressed:
+			_must_release = true
+			player.enter_slide(chute)
+		return
 	var mouth := _vent_mouth_near()
 	if not mouth.is_empty() and target == null:
 		hud.prompt = "%s  Crawl in" % Controls.label(&"interact")
@@ -438,6 +449,15 @@ func _update_interaction(delta: float) -> void:
 
 
 ## A vent mouth you are standing at: {vent, at_start, mouth, grate}, or {}.
+## The slide whose mouth you are standing at (CR14 S1), or {}.
+func _slide_mouth_near() -> Dictionary:
+	for slide in layout.slides:
+		var at := WaterHall.mouth(slide)
+		if Vector2(player.position.x - at.x, player.position.z - at.z).length() < 1.3 and absf(player.position.y - at.y) < 0.6:
+			return slide
+	return {}
+
+
 func _vent_mouth_near() -> Dictionary:
 	var here := HouseLayout.room_at(player.position)
 	for vent: Dictionary in layout.vent_rooms.get(here, []):
@@ -1108,6 +1128,8 @@ func _note_safe_spot() -> void:
 func _wall_ok(at: Vector3) -> bool:
 	if nav.is_free(at):
 		return true
+	if not layout.slide_at(at + Vector3(0, Player.RIDE_LOW, 0), 1.2).is_empty():
+		return true  # riding a slide (CR14 C1)
 	if at.y < HouseLayout.floor_y(0) - 0.5:
 		return true  # falling into the pit; the fall kills and respawns anyway
 	var room := HouseLayout.room_at(at)

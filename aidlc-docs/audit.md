@@ -1227,3 +1227,11 @@
 **Context**: CR14 INCEPTION - Requirements Analysis inputs.
 
 ---
+
+## CR14 - Design, Code Generation and Build and Test
+**Timestamp**: 2026-12-21T12:30:00Z
+**User Input**: (none; auto-approved)
+**AI Response**: Wrote requirements (`change-request-14.md`), application design (`cr14-waterpark-hall-design.md`) and the plan; built WaterHall, SlideTube, riding, monster riding, co-op and sounds; rewrote the waterpark tests and added slide tests. Verified: GUT 190/190 (3645 asserts); autopilot seed=3 from=2 WON (escaped 1:28, 3 keys, 0 falls); stills of the hall, slides, ride and broken slide. Fixes found during verification are listed in the code summary. Committing on `cr14-waterpark-hall`; playtest, merge and release wait for the user.
+**Context**: CR14 CONSTRUCTION - auto-approved.
+
+---

@@ -5,6 +5,8 @@ extends RefCounted
 ## with an EVENT". Pure: it tracks the last accepted state but touches no nodes.
 
 const MAX_SPEED := 9.0  # m/s: run (5.2) plus room for a jump, mantle or fall burst
+## m/s down a waterpark slide (CR14 C1): its top speed plus the splash out.
+const MAX_SLIDE_SPEED := 14.0
 const MAX_HEIGHT_CHANGE := 1.5  # m per step at ~30 Hz: climb, jump and drop, with margin
 ## m/s a body can drop (I2): falls are not impossible moves, however far apart the
 ## two states are.
@@ -40,7 +42,8 @@ func judge(state: Dictionary, time: float, nav: NavGraph = null, wall_ok: Callab
 	if dt <= 0.0:
 		return Verdict.DROP  # I1: unreliable packets arrive late or twice
 	var flat := Vector2(pos.x - _last_pos.x, pos.z - _last_pos.z).length()
-	if flat / dt > MAX_SPEED:
+	var riding := (int(state.get("flags", 0)) & Player.SLIDE_FLAG) != 0
+	if flat / dt > (MAX_SLIDE_SPEED if riding else MAX_SPEED):
 		return Verdict.REJECT
 	var rise := pos.y - _last_pos.y
 	if rise > MAX_HEIGHT_CHANGE:

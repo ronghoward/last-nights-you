@@ -18,7 +18,7 @@ static func key_count(on_night: int) -> int:
 static func create(layout: HouseLayout, seed_value: int, on_night: int) -> NightPlan:
 	var plan := NightPlan.new()
 	plan.night = on_night
-	plan.size = HouseLayout.size_for_night(on_night)
+	plan.size = HouseLayout.size_for(on_night)
 	plan.start = _start_room(layout, seed_value, on_night)
 	var rng := HouseLayout.stream(seed_value, "keys/%d" % on_night)
 	var reachable := layout.room_distances(plan.start, plan.size)
@@ -59,11 +59,11 @@ static func _start_room(layout: HouseLayout, seed_value: int, on_night: int) -> 
 	var previous := Vector3i(-1, -1, -1)
 	# Each start must differ from the one before it, so work forward from the first.
 	for night_number in range(1, on_night + 1):
-		var size := HouseLayout.size_for_night(night_number)
+		var size := WaterHall.SIZE if layout.kind == HouseLayout.WATERPARK else HouseLayout.size_for(night_number)
 		var distances := layout.room_distances(layout.exit_room, size)
 		var options: Array[Vector3i] = []
 		for room in layout.open_rooms(size):
-			if room.z != 0 or room == previous or layout.gaps.has(room) or layout.link_rooms.has(room):
+			if room.z != 0 or room == previous or layout.gaps.has(room) or layout.link_rooms.has(room) or layout.towers.has(room) or layout.pools.has(room):
 				continue
 			if distances.get(room, -1) >= MIN_START_DISTANCE:
 				options.append(room)

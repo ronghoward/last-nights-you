@@ -102,6 +102,11 @@ func build(new_layout: HouseLayout, new_size: int) -> void:
 		sea.set_shader_parameter(&"palette", palette(layout, level))
 		_seas.append(sea)
 	_build_beyond()
+	# The waterpark hall's slides (CR14): one node each, built with the hall.
+	for slide in layout.slides:
+		var tube := SlideTube.new()
+		tube.setup(slide, detailed)
+		add_child(tube)
 
 
 ## Builds every open room at once: for small scenes and tests, not for a night.
@@ -148,6 +153,12 @@ func show_around(points: Variant) -> void:
 		people.append(points)
 	else:
 		people.assign(points)
+	if layout.open_edge():
+		# The hall is one open space you can see across: all of it, once (CR14).
+		if _rooms.is_empty():
+			build_all()
+		_update_shadows(people)
+		return
 	var wanted := {}
 	for pos in people:
 		var here := HouseLayout.room_at(pos)
@@ -273,21 +284,40 @@ func _build_room(room: Vector3i) -> Node3D:
 	var h := HouseLayout.HEIGHT
 	var slab := HouseLayout.SLAB
 	var holes := layout.holes(room, size)
+	var hall := layout.open_edge()
+	var void_room := layout.voids.has(room)
 	# The floor, with its holes; the ceiling under the floor above, with that floor's holes.
-	# Waterpark slabs are grimier concrete (CR12).
-	_slab(batch, body, holes, -slab, 0.0, Color(0.32, 0.31, 0.29) if waterpark else Color(0.52, 0.50, 0.47), P.PANEL, true)
+	# Waterpark slabs are grimier concrete (CR12); the hall floor is old tiles (CR14).
+	if not void_room:
+		_slab(batch, body, holes, -slab, 0.0, Color(0.32, 0.31, 0.29) if waterpark else Color(0.52, 0.50, 0.47), P.TILES if hall else P.PANEL, true)
 	if room.z < HouseLayout.FLOORS - 1:
 		var above := layout.holes(room + Vector3i(0, 0, 1), size)
 		_slab(batch, null, above, h - slab - 0.04, h - slab, Color(0.38, 0.37, 0.35) if waterpark else Color(0.66, 0.65, 0.61), P.PANEL, false)
 	else:
 		batch.box(Vector3(r / 2, h + 0.1, r / 2), Vector3(r, 0.2, r), Color(0.38, 0.37, 0.35) if waterpark else Color(0.66, 0.65, 0.61), P.PANEL)
 		_collide(body, Vector3(r / 2, h + 0.1, r / 2), Vector3(r, 0.2, r))
-	_balls_surface(node, room, holes)
-	for x: float in [0.0, r]:
-		for z: float in [0.0, r]:
-			batch.box(Vector3(clampf(x, 0.09, r - 0.09), h / 2, clampf(z, 0.09, r - 0.09)), Vector3(0.18, h, 0.18), look.tint, P.PLAIN)
+	if hall:
+		_pool(node, room)
+		# One steel column at every inner crossing of the grid, floor to roof.
+		if room.x > 0 and room.y > 0:
+			batch.box(Vector3(0, h / 2, 0), Vector3(0.34, h, 0.34), look.tint, P.METAL)
+			_collide(body, Vector3(0, h / 2, 0), Vector3(0.34, h, 0.34))
+	else:
+		_balls_surface(node, room, holes)
+		for x: float in [0.0, r]:
+			for z: float in [0.0, r]:
+				batch.box(Vector3(clampf(x, 0.09, r - 0.09), h / 2, clampf(z, 0.09, r - 0.09)), Vector3(0.18, h, 0.18), look.tint, P.PLAIN)
 	for wall in 4:
 		var neighbour := room + Vector3i(HouseLayout.STEPS[wall].x, HouseLayout.STEPS[wall].y, 0)
+		if hall:
+			if not HouseLayout.is_open(neighbour, size):
+				_wall_box(batch, body, wall, r / 2, r, 0.0, h, WALL, look.wall, look.wp)
+				var hall_link: Dictionary = layout.link_rooms.get(room, {})
+				if rng.randf() < 0.4 and not void_room and not (not hall_link.is_empty() and hall_link.wall == wall) and not (room == layout.exit_room and wall == HouseLayout.NORTH):
+					_hang_sign(node, wall, WATERPARK_SIGNS[rng.randi_range(0, WATERPARK_SIGNS.size() - 1)], room)
+			elif not void_room and layout.voids.has(neighbour):
+				_rail(batch, body, room, wall, look)
+			continue
 		if layout.has_door(room, neighbour, size):
 			_build_opening(batch, body, wall, look)
 		elif layout.is_net(room, wall, size):
@@ -342,8 +372,15 @@ func _build_room(room: Vector3i) -> Node3D:
 			clutter_pieces.append({"pos": HouseLayout.room_origin(room) + Vector3(hole.get_center().x, 0, hole.get_center().y), "size": Vector3(hole.size.x + 0.6, 0.1, hole.size.y + 0.6)})
 		Clutter.scatter(batch, clutter_rng, clutter_pieces, node.position, HouseLayout.BALLS - 0.03)
 
+	# The hall (CR14): lamps only under a real ceiling, and big dim floods in the roof.
+	var roof := room.z == HouseLayout.FLOORS - 1
+	if hall and void_room and not roof:
+		var bare := batch.commit()
+		bare.layers = light_layer(room)
+		node.add_child(bare)
+		return node
 	# Waterpark nights are dimmer and moodier: fewer lights work, and they burn lower (W5).
-	var lit := rng.randf() > (0.45 if waterpark else 0.12)
+	var lit := rng.randf() > ((0.6 if roof else 0.5) if hall else (0.45 if waterpark else 0.12))
 	var across := rng.randf() < 0.5
 	var tube_glow := (0.9 if waterpark else 2.6) if lit else 0.12
 	var ceiling := h - (slab + 0.04 if room.z < HouseLayout.FLOORS - 1 else 0.0)
@@ -361,6 +398,9 @@ func _build_room(room: Vector3i) -> Node3D:
 	lamp.rotation.x = -PI / 2
 	lamp.light_color = look.lamp
 	lamp.light_energy = (rng.randf_range(2.0, 3.5) if waterpark else rng.randf_range(7.5, 9.5)) if lit else 1.0
+	if hall and roof:
+		lamp.area_range = 17.0
+		lamp.light_energy = rng.randf_range(5.0, 7.0) if lit else 0.0
 	lamp.light_cull_mask = light_layer(room) | MOVING_LAYER
 	lamp.shadow_bias = 0.15
 	lamp.shadow_normal_bias = 2.5
@@ -371,8 +411,12 @@ func _build_room(room: Vector3i) -> Node3D:
 	lamp.shadow_blur = 0.8
 	lamp.set_meta(&"energy", lamp.light_energy)
 	lamp.set_meta(&"flicker", rng.randf_range(0.0, TAU))
-	_lamps[room] = lamp
-	node.add_child(lamp)
+	if hall and not lit:
+		# A dead lamp in the hall gives no light at all.
+		lamp.free()
+	else:
+		_lamps[room] = lamp
+		node.add_child(lamp)
 	if lit:
 		var hum := Sound.loop_on(node, &"hum", -19.0, 7.5)
 		hum.position = lamp.position
@@ -459,6 +503,83 @@ func _build_vent(batch: MeshBatch, body: StaticBody3D, vent: Dictionary, room: V
 
 
 ## A box given by ranges along and out from a wall, and in height.
+## A steel railing along the edge of a balcony over the atrium (CR14), open in
+## front of a slide's mouth; you cannot climb it (it collides higher than it looks).
+func _rail(batch: MeshBatch, body: StaticBody3D, room: Vector3i, wall: int, look: Dictionary) -> void:
+	var r := HouseLayout.ROOM
+	var cuts: Array[Vector2] = []
+	for slide in layout.slides:
+		if slide.start == room and slide.wall == wall:
+			var local: Vector3 = (slide.path as PackedVector3Array)[0] - HouseLayout.room_origin(room)
+			var along := local.x if wall == HouseLayout.NORTH or wall == HouseLayout.SOUTH else local.z
+			cuts.append(Vector2(along - 1.0, along + 1.0))
+	var from := 0.0
+	var spans: Array[Vector2] = []
+	cuts.sort()
+	for cut in cuts:
+		spans.append(Vector2(from, cut.x))
+		from = cut.y
+	spans.append(Vector2(from, r))
+	var steel: Color = look.tint
+	for span in spans:
+		if span.y - span.x < 0.1:
+			continue
+		var mid := (span.x + span.y) / 2.0
+		var length := span.y - span.x
+		for y: float in [1.06, 0.58]:
+			var at := HouseLayout.wall_point(wall, mid, 0.1) + Vector3(0, y, 0)
+			batch.box(at, Vector3(length, 0.06, 0.06) if wall == HouseLayout.NORTH or wall == HouseLayout.SOUTH else Vector3(0.06, 0.06, length), steel, P.METAL)
+		var plate := HouseLayout.wall_point(wall, mid, 0.1) + Vector3(0, 0.08, 0)
+		batch.box(plate, Vector3(length, 0.16, 0.04) if wall == HouseLayout.NORTH or wall == HouseLayout.SOUTH else Vector3(0.04, 0.16, length), steel.darkened(0.3), P.METAL)
+		var posts := maxi(1, int(length / 1.6))
+		for k in posts + 1:
+			var post := HouseLayout.wall_point(wall, span.x + length * k / posts, 0.1) + Vector3(0, 0.55, 0)
+			batch.box(post, Vector3(0.07, 1.1, 0.07), steel, P.METAL)
+	_collide(body, HouseLayout.wall_point(wall, r / 2.0, 0.08) + Vector3(0, 0.8, 0),
+		Vector3(r, 1.6, 0.1) if wall == HouseLayout.NORTH or wall == HouseLayout.SOUTH else Vector3(0.1, 1.6, r))
+
+
+## A splash pool where a slide comes out (CR14): dark water in a tiled basin; dry and
+## full of junk under the jammed slide.
+func _pool(node: Node3D, room: Vector3i) -> void:
+	if not layout.pools.has(room):
+		return
+	var rect: Rect2 = layout.pools[room]
+	var wet := true
+	for slide in layout.slides:
+		if slide.kind != WaterHall.OK and HouseLayout.room_at(WaterHall.landing(slide)) == room:
+			wet = false
+	var batch := MeshBatch.new()
+	var centre := Vector3(rect.get_center().x, 0.0, rect.get_center().y)
+	for side in 4:
+		var dir := Vector3(HouseLayout.STEPS[side].x, 0, HouseLayout.STEPS[side].y)
+		var half := Vector3(rect.size.x, 0, rect.size.y) / 2.0
+		var edge := centre + dir * (absf(dir.x) * half.x + absf(dir.z) * half.z)
+		var size := Vector3(0.18, 0.03, rect.size.y + 0.18) if absf(dir.x) > 0.5 else Vector3(rect.size.x + 0.18, 0.03, 0.18)
+		batch.box(edge + Vector3(0, 0.015, 0), size, Color(0.62, 0.66, 0.66), P.TILES)
+	if not wet:
+		var rng := HouseLayout.stream(layout.seed_value, "pool/%d/%d" % [room.x, room.y])
+		for k in 5:
+			batch.box(centre + Vector3(rng.randf_range(-1.2, 1.2), 0.08, rng.randf_range(-1.0, 1.0)), Vector3(rng.randf_range(0.2, 0.6), 0.16, rng.randf_range(0.2, 0.5)), Color(0.20, 0.19, 0.17), P.PLAIN)
+	var rim := batch.commit()
+	rim.layers = light_layer(room)
+	node.add_child(rim)
+	if wet:
+		var water := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = rect.size
+		water.mesh = plane
+		water.position = centre + Vector3(0, 0.04, 0)
+		var look := StandardMaterial3D.new()
+		look.albedo_color = Color(0.03, 0.09, 0.10, 0.86)
+		look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		look.roughness = 0.04
+		look.metallic_specular = 0.9
+		water.material_override = look
+		water.layers = light_layer(room)
+		node.add_child(water)
+
+
 func _plate(batch: MeshBatch, wall: int, a0: float, a1: float, o0: float, o1: float, y0: float, y1: float) -> void:
 	var centre := HouseLayout.wall_point(wall, (a0 + a1) / 2.0, (o0 + o1) / 2.0) + Vector3(0, (y0 + y1) / 2.0, 0)
 	var across := wall == HouseLayout.NORTH or wall == HouseLayout.SOUTH

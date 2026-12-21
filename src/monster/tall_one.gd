@@ -34,6 +34,11 @@ const SAW_YOU_ENTER := 2.5
 const GRATE_GRACE := 1.5
 ## Seconds between idle acts.
 const ACT_EVERY := Vector2(8.0, 17.0)
+## Riding a waterpark slide (CR14 M1-M4): how fast, how close it must be in
+## the tube to take you, and how far below the tube's centre its feet are.
+const RIDE := 7.5
+const SLIDE_REACH := 1.6
+const RIDE_LOW := 0.6
 
 var nav: NavGraph
 var layout: HouseLayout
@@ -86,6 +91,9 @@ var _act_in := 6.0
 var _following := -1
 var _saw_at := {}
 var _vent_since := {}
+var _slide_since := {}
+## Riding a slide right now (CR14).
+var _riding := false
 var _step_quiet := 0
 
 
@@ -219,12 +227,18 @@ func _sense() -> Dictionary:
 		var hidden := (flags & Player.HIDDEN_FLAG) != 0
 		var moving := (flags & Player.RUN_FLAG) != 0
 		var strength := 0.0
-		if not hidden and their_eye.distance_to(eye) <= Senses.LIT_RANGE * 1.3:
-			strength = Senses.sight(eye, yaw, their_eye, _clear(eye, their_eye), (flags & Player.CROUCH_FLAG) != 0, moving, false, false)
-		if strength > 0.0:
-			_saw_at[id] = time
-		if _knows_in_vent(id, target, my_duct):
-			strength = 1.0
+		if (flags & Player.SLIDE_FLAG) != 0:
+			# In a tube nobody sees you; it knows only if it saw you get in (CR14 M1).
+			if _knows_in_slide(id, target):
+				strength = 1.0
+		else:
+			_slide_since.erase(id)
+			if not hidden and their_eye.distance_to(eye) <= Senses.LIT_RANGE * 1.3:
+				strength = Senses.sight(eye, yaw, their_eye, _clear(eye, their_eye), (flags & Player.CROUCH_FLAG) != 0, moving, false, false)
+			if strength > 0.0:
+				_saw_at[id] = time
+			if _knows_in_vent(id, target, my_duct):
+				strength = 1.0
 		if strength > 0.0:
 			var look := Vector3(sin(float(target.yaw) + PI), 0, cos(float(target.yaw) + PI))
 			var to_me := (eye - their_eye) * Vector3(1, 0, 1)
@@ -275,6 +289,30 @@ func _knows_in_vent(id: int, target: Dictionary, my_duct: Dictionary) -> bool:
 	elif not after and _following == id:
 		_following = -1
 	return _following == id
+
+
+## Whether it knows this player is in a slide (CR14 M1): it saw them get in
+## while after them, or it is riding the same one.
+func _knows_in_slide(id: int, target: Dictionary) -> bool:
+	if not _slide_since.has(id):
+		_slide_since[id] = time
+	var after := brain.target_id == id and brain.state in [MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF, MonsterBrain.State.STALK]
+	var mine := slide_here(position)
+	var theirs := slide_here(target.pos, true)
+	if after and float(_slide_since[id]) - float(_saw_at.get(id, -INF)) < SAW_YOU_ENTER:
+		_following = id
+	elif not mine.is_empty() and not theirs.is_empty() and int(mine.slide.id) == int(theirs.slide.id):
+		_following = id
+	elif not after and _following == id:
+		_following = -1
+	return _following == id
+
+
+## The slide a body is in, {slide, s}, or {}. A player's feet ride below the tube's centre.
+func slide_here(at: Vector3, player := false) -> Dictionary:
+	if layout == null or layout.slides.is_empty():
+		return {}
+	return layout.slide_at(at + Vector3(0, Player.RIDE_LOW if player else 0.0, 0), 0.9 if player else 0.45)
 
 
 func _clear(from: Vector3, to: Vector3) -> bool:
@@ -399,6 +437,10 @@ func _plan() -> void:
 ## A route to `goal`, which may lie inside a duct, from where it is, which may
 ## be inside one too: out by the better end, over the floor, in by the better end.
 func _route_to(goal: Vector3, drops: bool) -> PackedVector3Array:
+	if not layout.slides.is_empty():
+		var by_slide := _route_by_slide(goal, drops)
+		if not by_slide.is_empty():
+			return by_slide
 	var mine := duct_at(position)
 	var theirs := duct_at(goal)
 	if mine.is_empty() and theirs.is_empty():
@@ -433,6 +475,46 @@ func _route_to(goal: Vector3, drops: bool) -> PackedVector3Array:
 	if not theirs.is_empty():
 		route.append_array(_through(theirs.vent, in_s, theirs.s))
 	return route
+
+
+## A route when it, or the goal, is in a slide (CR14): in a tube there is no
+## way but down (or back up past a clog); into a tube only by its mouth, and
+## never into the broken one. Empty when no slide is involved.
+func _route_by_slide(goal: Vector3, drops: bool) -> PackedVector3Array:
+	var mine := slide_here(position)
+	var theirs := slide_here(goal, true)
+	if mine.is_empty() and theirs.is_empty():
+		return PackedVector3Array()
+	var route := PackedVector3Array()
+	if not mine.is_empty():
+		var slide: Dictionary = mine.slide
+		var jam: float = slide.get("jam_s", -1.0)
+		if not theirs.is_empty() and int(theirs.slide.id) == int(slide.id) and float(theirs.s) >= float(mine.s):
+			return _down(slide, mine.s, theirs.s)
+		if jam >= 0.0 and float(mine.s) <= jam:
+			# Wedged: back up and out of the mouth.
+			route = _down(slide, mine.s, 0.0)
+			route.append(WaterHall.mouth(slide))
+		else:
+			route = _down(slide, mine.s, slide.end_s)
+			route.append(WaterHall.landing(slide))
+		var from := route[route.size() - 1]
+		route.append_array(nav.path(from, goal if theirs.is_empty() else WaterHall.mouth(theirs.slide), drops))
+		return route
+	var their_slide: Dictionary = theirs.slide
+	var mouth := WaterHall.mouth(their_slide)
+	route = nav.path(position, mouth, drops)
+	if route.is_empty() and position.distance_to(mouth) > 1.5:
+		return PackedVector3Array([position])
+	if their_slide.kind == WaterHall.BROKEN:
+		return route
+	route.append_array(_down(their_slide, 0.0, theirs.s))
+	return route
+
+
+## The path points of a slide between two distances down it, in that order.
+static func _down(slide: Dictionary, from_s: float, to_s: float) -> PackedVector3Array:
+	return _through({"path": slide.path}, from_s, to_s)
 
 
 ## The points along a vent from one distance on its path to another.
@@ -542,13 +624,19 @@ func _act(delta: float) -> void:
 	var moved := 0.0
 	var left := delta
 	var was_crawling := _crawling
+	var was_riding := _riding
 	_crawling = false
 	_dropping = false
+	_riding = false
 	while _step < _route.size() and speed > 0.0 and left > 0.0:
 		var next := _route[_step]
 		var to := next - position
 		var pace := speed
-		if _is_duct(position) or _is_duct(next):
+		if not layout.slides.is_empty() and not slide_here(next).is_empty() and not slide_here(position).is_empty():
+			# Down a slide head first, as fast as the water takes it (CR14 M4).
+			pace = RIDE * (MonsterBrain.GENTLE_SPEED if gentle else 1.0)
+			_riding = true
+		elif _is_duct(position) or _is_duct(next):
 			pace = CRAWL * (MonsterBrain.GENTLE_SPEED if gentle else 1.0)
 			_crawling = true
 		elif absf(to.y) > 0.3:
@@ -568,6 +656,12 @@ func _act(delta: float) -> void:
 			moved += reach
 			left = 0.0
 	body.moved = moved
+	if _riding and not was_riding:
+		Sound.play_at(&"slide_kick", position, -4.0, true)
+		if _following >= 0:
+			Sound.play_at(&"rasp", position, -6.0)
+	elif was_riding and not _riding:
+		Sound.play_at(&"splash", position, -2.0)
 	if _crawling and not was_crawling:
 		# The grate swings: from inside, that is the sound to dread.
 		Sound.play_at(&"grate", position, -5.0)
@@ -673,6 +767,16 @@ func _try_catch() -> void:
 		var flags: int = target.flags
 		var in_vent := (flags & Player.VENT_FLAG) != 0
 		var pos: Vector3 = target.pos
+		var my_slide := slide_here(position)
+		if (flags & Player.SLIDE_FLAG) != 0 or not my_slide.is_empty():
+			# In a tube it takes you only in the same tube, within reach (CR14 M2).
+			var their_slide := slide_here(pos, true)
+			if not my_slide.is_empty() and not their_slide.is_empty() and int(my_slide.slide.id) == int(their_slide.slide.id) \
+					and absf(float(my_slide.s) - float(their_slide.s)) <= SLIDE_REACH:
+				caught_player.emit(id)
+				_after_catch()
+				return
+			continue
 		if in_vent:
 			var their_duct := duct_at(pos, true)
 			var caught := false
@@ -750,7 +854,10 @@ func _animate(_delta: float) -> void:
 	# elbows and knees, up a ladder or net hand over hand, folded to drop
 	# through a gap, crouched low under a lintel, or over a hideout with the
 	# claws on the lid.
-	if _crawling:
+	if _riding:
+		stance = &"slide"
+		mouth = 0.5
+	elif _crawling:
 		stance = &"crawl"
 	elif _checking >= 0:
 		stance = &"check"
@@ -766,6 +873,8 @@ func _animate(_delta: float) -> void:
 		mouth = 0.1
 	body.stance = stance
 	body.mouth = mouth
+	# Riding, its feet are down in the tube, below the path it follows.
+	body.position.y = lerpf(body.position.y, -RIDE_LOW if _riding else 0.0, 0.3)
 	fold()
 	var target: Dictionary = targets.get(brain.target_id, {})
 	body.focus_point = target.eye if not target.is_empty() and brain.alert > 0.3 else Vector3.INF
@@ -773,7 +882,8 @@ func _animate(_delta: float) -> void:
 
 ## Folded small to fit the ducts.
 func fold() -> void:
-	body.scale = body.scale.lerp(Vector3.ONE * (0.48 if body.stance == &"crawl" else 1.0), 0.15)
+	var small := 0.48 if body.stance == &"crawl" else (0.55 if body.stance == &"slide" else 1.0)
+	body.scale = body.scale.lerp(Vector3.ONE * small, 0.15)
 
 
 ## Whether it is on a ladder or net right now: between the two ends of one,

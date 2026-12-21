@@ -46,6 +46,9 @@ func _ready() -> void:
 	if vent_view in ["monster", "scare"]:
 		_show_monster()
 		return
+	if vent_view.begins_with("hall"):
+		_show_hall()
+		return
 	if vent_view != "":
 		_show_vent()
 		return
@@ -127,6 +130,60 @@ func _show_vent() -> void:
 		player.driver = func(_p: Player, _d: float) -> Dictionary: return {"dir": Vector3.ZERO, "run": false, "crouch": false, "vent": 0.0}
 		player.place(path[0] + back.normalized() * 2.2, 0.0)
 		player.look_towards(path[1] + Vector3(0, -0.3, 0))
+
+
+## The waterpark hall (CR14): `night=hall` from the gallery, `night=hall_floor`
+## from the ground, `night=hall_ride` riding the blue slide (`at=` metres down
+## it); `light=work` floods the hall to see its shape.
+func _show_hall() -> void:
+	vent_night = Night.new()
+	var run := RunState.begin(11, false)
+	run.night = 2
+	vent_night.setup(run)
+	add_child(vent_night)
+	var player := vent_night.player
+	player.driver = func(_p: Player, _d: float) -> Dictionary: return {"dir": Vector3.ZERO, "run": false, "crouch": false}
+	player.set_flashlight(true)
+	vent_night.tall.set_physics_process(false)
+	vent_night.tall.visible = false
+	var at := 0.0
+	var lit := false
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("at="):
+			at = float(argument.substr(3))
+		elif argument == "light=work":
+			lit = true
+	if lit:
+		var sun := DirectionalLight3D.new()
+		sun.rotation = Vector3(-1.0, 0.7, 0)
+		sun.light_energy = 1.2
+		add_child(sun)
+		var fill := DirectionalLight3D.new()
+		fill.rotation = Vector3(-0.6, -2.3, 0)
+		fill.light_energy = 0.6
+		add_child(fill)
+	match vent_view:
+		"hall_floor":
+			player.place(Vector3(3.0, 0.0, 44.0), 0.0)
+			player.look_towards(Vector3(24.0, 3.0, 20.0))
+		"hall_red":
+			player.place(Vector3(28.5, 0.0, 30.5), 0.0)
+			player.look_towards(Vector3(36.0, 3.0, 36.0))
+		"hall_gallery":
+			player.place(Vector3(44.0, 8.4, 38.0), 0.0)
+			player.look_towards(Vector3(20.0, 0.0, 20.0))
+		"hall_blue":
+			player.place(Vector3(13.0, 0.0, 22.5), 0.0)
+			player.look_towards(Vector3(12.0, 5.5, 12.0))
+		"hall_ride":
+			var slide: Dictionary = vent_night.layout.slides[0]
+			player.place(WaterHall.mouth(slide), 0.0)
+			player.enter_slide(slide)
+			player.slide_s = at
+			player.slide_v = 6.0
+		_:
+			player.place(Vector3(3.0, 8.4, 3.0), 0.0)
+			player.look_towards(Vector3(26.0, 2.0, 26.0))
 
 
 ## A night with the Tall One standing in view, or catching you.

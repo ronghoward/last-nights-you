@@ -16,6 +16,8 @@ const RAMP_COST := 1.15
 const DROP_COST := 0.6
 ## Crawling a vent at 1.4 m/s, in walking metres.
 const CRAWL_COST := 3.0 / 1.4
+## How fast the monster rides a slide, m/s (CR14).
+const RIDE_SPEED := 7.5
 
 var layout: HouseLayout
 var size := 0
@@ -212,9 +214,12 @@ func _block_room(room: Vector3i) -> void:
 		var open := layout.has_door(room, next, size)
 		for i in PER_ROOM:
 			var along := (i + 0.5) * CELL
-			if open and absf(along - HouseLayout.ROOM / 2.0) + BODY <= HouseLayout.DOOR_WIDTH / 2.0:
+			if open and (layout.open_edge() or absf(along - HouseLayout.ROOM / 2.0) + BODY <= HouseLayout.DOOR_WIDTH / 2.0):
 				continue
 			grid.set_point_solid(cell_of(origin + HouseLayout.wall_point(wall, along, CELL / 2.0)))
+	# The hall's steel columns stand at the inner crossings of the grid (CR14).
+	if layout.open_edge() and room.x > 0 and room.y > 0:
+		_block_rect(grid, Rect2(Vector2(origin.x, origin.z) - Vector2(0.17, 0.17), Vector2(0.34, 0.34)).grow(BODY))
 	for piece: Dictionary in layout.furniture[room]:
 		_block_rect(grid, Rect2(Vector2(piece.pos.x, piece.pos.z) - Vector2(piece.size.x, piece.size.z) / 2.0,
 			Vector2(piece.size.x, piece.size.z)).grow(BODY))
@@ -263,6 +268,16 @@ func _add_links() -> void:
 		var via: PackedVector3Array = vent.path
 		_links.append({"id": 1000 + vent.id, "kind": HouseLayout.VENT, "vent": vent, "a": via[0], "b": via[via.size() - 1], "both_ways": true,
 			"cost": HouseLayout.vent_length(vent) * CRAWL_COST, "via": via})
+	# The waterpark's working slides (CR14 M3): one way, quick, for the monster
+	# (they count as drops, which only it takes). Never the broken or jammed one.
+	for slide in layout.slides:
+		if slide.kind != WaterHall.OK:
+			continue
+		var via := PackedVector3Array([WaterHall.mouth(slide)])
+		via.append_array(slide.path)
+		via.append(WaterHall.landing(slide))
+		_links.append({"id": 2000 + int(slide.id), "kind": &"slide", "slide": slide, "a": via[0], "b": via[via.size() - 1],
+			"both_ways": false, "cost": float(slide.length) / RIDE_SPEED * 3.0 + 2.0, "via": via})
 	# One-way drops through the gaps in upper floors.
 	for room in layout.open_rooms(size):
 		var gap := layout.gap_in(room, size)

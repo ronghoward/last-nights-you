@@ -9,6 +9,8 @@ var options := {"seed": "3", "nights": "7", "gentle": "0", "shots": "", "trace":
 var main: Main
 var night: Night
 var route := PackedVector3Array()
+## The key it is going for, by index, until it has it.
+var chasing := -1
 var step := 0
 var repath := 0.0
 var shots_taken := {}
@@ -166,15 +168,24 @@ func _drive(player: Player, delta: float) -> Dictionary:
 		order.run = player.stamina > 0.4
 		return order
 	var goal: Dictionary = {}
-	var shortest := INF
-	for i in night.keys.size():
-		if not night.keys[i].found:
-			var access: Vector3 = night.plan.keys[i].access
-			var length := access.distance_to(player.position) + absf(access.y - player.position.y) * 6.0
-			if length < shortest:
-				shortest = length
-				goal = night.plan.keys[i]
-				goal["index"] = i
+	# Stick with the key it set out for (in the open waterpark hall two keys can
+	# sit at the same distance, and swapping between them gets nowhere).
+	if chasing >= 0 and chasing < night.keys.size() and not night.keys[chasing].found:
+		goal = night.plan.keys[chasing]
+		goal["index"] = chasing
+	else:
+		var shortest := INF
+		for i in night.keys.size():
+			if not night.keys[i].found:
+				var access: Vector3 = night.plan.keys[i].access
+				var length := night.nav.route_distance(player.position, access)
+				if length == INF:
+					length = access.distance_to(player.position) + absf(access.y - player.position.y) * 6.0 + 1000.0
+				if length < shortest:
+					shortest = length
+					goal = night.plan.keys[i]
+					goal["index"] = i
+					chasing = i
 	if goal.is_empty():
 		return order
 	if (goal.access as Vector3).distance_to(player.position) < 0.5:

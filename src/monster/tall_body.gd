@@ -26,7 +26,7 @@ const MODELS := {
 const HIP_BASE := 1.62
 const ARM_BASE := 1.042
 ## Every stance, in the order they travel to a co-op guest.
-const STANCE_IDS: Array[StringName] = [&"stand", &"listen", &"stalk", &"run", &"scare", &"crawl", &"climb", &"drop", &"duck", &"check"]
+const STANCE_IDS: Array[StringName] = [&"stand", &"listen", &"stalk", &"run", &"scare", &"crawl", &"climb", &"drop", &"duck", &"check", &"slide"]
 ## Idle acts and how long each lasts. The order travels to a co-op guest too.
 const ACT_IDS: Array[StringName] = [&"", &"sniff", &"peek", &"twitch", &"stretch", &"scratch"]
 const ACT_TIME := {&"sniff": 3.8, &"peek": 3.4, &"twitch": 1.6, &"stretch": 3.6, &"scratch": 3.6}
@@ -57,6 +57,9 @@ const HOLD := {
 		"arm": Vector3(0.2, -0.72, 0.35), "dir": Vector3(0.1, -0.5, 0.9), "palm": Vector3(0.0, -1.0, -0.3)},
 	&"check": {"hip": 1.12, "lean": 1.0, "back": 0.3, "cycle": 1.3, "duty": 0.68, "lift": 0.14, "quad": 0.0,
 		"arm": Vector3(0.02, -0.5, 0.62), "dir": Vector3(0.0, -0.45, 0.9), "palm": Vector3(0.0, -0.95, -0.3)},
+	## Down a waterpark slide head first (CR14 M4): flat out, claws reaching ahead.
+	&"slide": {"hip": 0.8, "lean": 1.6, "back": 0.3, "cycle": 1.3, "duty": 0.62, "lift": 0.05, "quad": 0.0,
+		"arm": Vector3(0.1, -0.1, 0.95), "dir": Vector3(0.05, 0.0, 1.0), "palm": Vector3(0.0, -1.0, 0.0)},
 	&"scare": {"hip": 1.5, "lean": 0.45, "back": 0.1, "cycle": 1.5, "duty": 0.65, "lift": 0.14, "quad": 0.0,
 		"arm": Vector3(0.0, 0.02, 0.8), "dir": Vector3(-0.15, 0.25, 1.0), "palm": Vector3(-1.0, 0.0, 0.1)},
 }
@@ -419,7 +422,7 @@ func _step(delta: float) -> void:
 		_heading = _heading.lerp(travel / distance, 1.0 - exp(-delta * 14.0))
 	_speed = lerpf(_speed, distance / delta, 1.0 - exp(-delta * 9.0))
 	# Crawling up or down a shaft, the whole body tips along it.
-	var steep := -asin(clampf(_heading.y, -0.97, 0.97)) if stance == &"crawl" else 0.0
+	var steep := -asin(clampf(_heading.y, -0.97, 0.97)) if stance in [&"crawl", &"slide"] else 0.0
 	rotation.x = lerpf(rotation.x, steep, 1.0 - exp(-delta * 7.0))
 	var scaled := global_basis.y.length()
 	_walking = lerpf(_walking, clampf(_speed / (0.7 * scaled), 0.0, 1.0), 1.0 - exp(-delta * 7.0))
@@ -432,7 +435,7 @@ func _step(delta: float) -> void:
 		var limb := _limbs[i]
 		var phase := fposmod(_phase - beats[i], 1.0)
 		var home := global_transform * _spot(limb)
-		if stance in [&"drop", &"scare"] or (limb.hand and float(_hold.quad) < 0.5):
+		if stance in [&"drop", &"scare", &"slide"] or (limb.hand and float(_hold.quad) < 0.5):
 			# In the air, or a hand with nothing to carry.
 			limb.at = home
 			limb.swing = -1.0

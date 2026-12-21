@@ -21,7 +21,7 @@ const LEG_R := 0.06
 ## Animation ids carried on the wire (PLAYER_STATE's `anim` field is an int).
 const ANIMS := {
 	&"idle": 0, &"walk": 1, &"run": 2, &"crouch": 3, &"jump": 4, &"fall": 5,
-	&"climb": 6, &"mantle": 7, &"dig": 8, &"hide": 9, &"crawl": 10,
+	&"climb": 6, &"mantle": 7, &"dig": 8, &"hide": 9, &"crawl": 10, &"slide": 11,
 }
 
 ## How each stance holds the body: hip height, spine lean, stride length, and
@@ -38,6 +38,8 @@ const STANCES := {
 	&"dig": [0.85, 0.70, 0.50, 0.45],
 	&"hide": [0.50, 0.50, 0.40, 0.80],
 	&"crawl": [0.40, 1.20, 0.55, 0.90],
+	## Down a waterpark slide feet first, lying back (CR14 C1).
+	&"slide": [0.30, -1.15, 0.40, 0.20],
 }
 
 static var _skin: StandardMaterial3D

@@ -60,7 +60,63 @@ static func all() -> Dictionary[StringName, AudioStreamWAV]:
 	made[&"joint_crack"] = _wav(_joint_crack(rng))
 	made[&"roar"] = _wav(_roar(rng))
 	made[&"sniff"] = _wav(_sniff(rng))
+	made[&"slide_rush"] = _wav(_slide_rush(rng), true)
+	made[&"splash"] = _wav(_splash(rng))
+	made[&"slide_kick"] = _wav(_slide_kick(rng))
 	return made
+
+
+## Rushing down a wet plastic tube (CR14): a hollow roar of water and air,
+## with the seams thudding past. Loops.
+static func _slide_rush(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var seconds := 4.0
+	var out := _buffer(seconds)
+	var low := 0.0
+	var band := 0.0
+	var hiss := 0.0
+	for i in out.size():
+		var t := float(i) / RATE
+		var white := rng.randf_range(-1.0, 1.0)
+		low += (white - low) * _k(0.04)
+		band += (white - band) * _k(0.25)
+		hiss = (white - band) * 0.25
+		# The tube resonates: a slow wobble, and a thud at each seam.
+		var swell := 0.75 + 0.25 * sin(TAU * t / 2.0) * sin(TAU * t / 0.5 + 0.7)
+		var seam := exp(-30.0 * fposmod(t, 0.25)) * 0.5
+		var edge := clampf(minf(t, seconds - t) / 0.3, 0.0, 1.0)
+		out[i] = (low * 4.0 * swell + (band - low) * 0.9 + hiss * 0.6 + low * seam * 3.0) * edge * 0.55
+	return out
+
+
+## Shooting out into a pool: a slap, then the water falling back.
+static func _splash(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var out := _buffer(1.6)
+	var low := 0.0
+	var band := 0.0
+	for i in out.size():
+		var t := float(i) / RATE
+		var white := rng.randf_range(-1.0, 1.0)
+		low += (white - low) * _k(0.08)
+		band += (white - band) * _k(0.4)
+		var slap := exp(-22.0 * t) * low * 3.0
+		var spray := exp(-3.0 * t) * (band - low) * 0.9 * (0.6 + 0.4 * sin(TAU * t * 7.0 + rng.randf() * 0.3))
+		var drips := 0.0
+		if rng.randf() < 0.0015 * exp(-1.5 * t):
+			drips = rng.randf_range(0.3, 0.7)
+		out[i] = slap + spray + drips * band
+	return out
+
+
+## A heel against a plastic tube: a dull boom that rings round the tube.
+static func _slide_kick(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var out := _buffer(0.8)
+	var low := 0.0
+	for i in out.size():
+		var t := float(i) / RATE
+		low += (rng.randf_range(-1.0, 1.0) - low) * _k(0.05)
+		var body := sin(TAU * 92.0 * t) * exp(-9.0 * t) * 0.7 + sin(TAU * 151.0 * t + 0.4) * exp(-12.0 * t) * 0.35
+		out[i] = (body + low * exp(-30.0 * t) * 2.5) * minf(1.0, t * 400.0)
+	return out
 
 
 ## A knock on thin sheet metal: a thud, then a few ringing, wobbling partials.
