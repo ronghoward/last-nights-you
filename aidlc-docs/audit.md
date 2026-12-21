@@ -1203,3 +1203,27 @@
 **Context**: CR13 CONSTRUCTION - Code Generation and Build and Test, auto-approved.
 
 ---
+
+## CR13 - Playtest
+**Timestamp**: 2026-12-21T10:55:00Z
+**User Input**: "playtest"
+**AI Response**: Launched `tools/night_jump.tscn -- night=2 seed=3` (waterpark night with the Hollow) for the user to play; merge/release on hold until the playtest is done.
+**Context**: CR13 - user playtest before merge/release.
+
+---
+
+## CR14 - Request
+**Timestamp**: 2026-12-21T11:10:00Z
+**User Input**: "the water park map needs to be a brand new map with real slides that you can slide into"
+**AI Response**: Asked four questions in chat.
+**Context**: CR14 INCEPTION - Workspace Detection (brownfield; current waterpark is the CR12 room-grid reskin with decorative slides).
+
+---
+
+## CR14 - Answers
+**Timestamp**: 2026-12-21T11:12:00Z
+**User Input**: Map shape = "One big open hall (Recommended)"; Slides = "Some slides are risky, Real ride feel, the maonster needs to ride with you"; Approval = "Auto-approve (Recommended)"; Branch = "Merge the Hollow first (Recommended)"
+**AI Response**: Committed the playtest log on cr13-hollow, fast-forwarded main to it (no push, no release), branched `cr14-waterpark-hall`.
+**Context**: CR14 INCEPTION - Requirements Analysis inputs.
+
+---
