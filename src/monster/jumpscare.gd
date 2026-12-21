@@ -14,9 +14,10 @@ const GRABBED := 0.22
 const PULLED := 0.62
 
 
-## Plays on `camera`. Awaitable: emits `finished` at the end.
-func play(camera: Camera3D, gentle: bool, calm: bool) -> void:
-	var body := TallBody.new()
+## Plays on `camera`. Awaitable: emits `finished` at the end. `kind` is the
+## monster that caught you (TallBody.MODELS).
+func play(camera: Camera3D, gentle: bool, calm: bool, kind := &"grinner") -> void:
+	var body := TallBody.new(kind)
 	body.stance = &"scare"
 	body.mouth = 0.0
 	body.scale = Vector3.ONE
@@ -24,7 +25,7 @@ func play(camera: Camera3D, gentle: bool, calm: bool) -> void:
 	# Facing the camera, its head at eye height, its hands already on their way.
 	var start := -1.7
 	var close := -0.95 if gentle else -0.62
-	body.position = Vector3(0, -2.7, start)
+	body.position = Vector3(0, -(TallBody.MODELS[body.kind].head as Vector3).y, start)
 	body.focus_point = camera.global_position
 	body.grab = PackedVector3Array([camera.to_global(Vector3(-0.8, -0.7, -0.9)), camera.to_global(Vector3(0.8, -0.7, -0.9))])
 	var light := OmniLight3D.new()

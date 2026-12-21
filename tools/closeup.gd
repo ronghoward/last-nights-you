@@ -4,6 +4,7 @@ extends Node
 ## godot --path . res://tools/closeup.tscn
 ## For a still picture: -- out=/some/file.jpg [stance=stand] [view=front|side|face|back] [mouth=0.5] [light=work]
 ## A vent instead, from outside its grate or crawling inside: -- out=/some/file.jpg vent=out|in
+## The waterpark's monster instead of the grinner: model=hollow (also with night=monster|scare).
 
 const HELP := "Drag: orbit   Wheel: zoom   1 stand  2 listen  3 stalk  4 run  5 jumpscare  6 climb  7 drop  8 duck  9 check\nActs: Z sniff  X peek  C twitch  V stretch  B scratch\nM mouth   F flashlight   L work light   W walk   H head close-up   Esc quit"
 
@@ -27,6 +28,7 @@ var label := Label.new()
 
 var vent_night: Night
 var vent_view := ""
+var model := &"grinner"
 var shot_time := 0.0
 
 
@@ -38,6 +40,9 @@ func _ready() -> void:
 			out = argument.substr(4)
 		elif argument.begins_with("night="):
 			vent_view = argument.substr(6)
+		elif argument.begins_with("model="):
+			model = StringName(argument.substr(6))
+	body.use_model(model)
 	if vent_view in ["monster", "scare"]:
 		_show_monster()
 		return
@@ -127,7 +132,10 @@ func _show_vent() -> void:
 ## A night with the Tall One standing in view, or catching you.
 func _show_monster() -> void:
 	vent_night = Night.new()
-	vent_night.setup(RunState.begin(11, false))
+	var run := RunState.begin(11, false)
+	# Waterpark nights (even) bring the Hollow.
+	run.night = 2 if model == &"hollow" else run.night
+	vent_night.setup(run)
 	add_child(vent_night)
 	var player := vent_night.player
 	player.driver = func(_p: Player, _d: float) -> Dictionary: return {"dir": Vector3.ZERO, "run": false, "crouch": false}

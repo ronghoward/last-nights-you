@@ -47,3 +47,25 @@ blender --background --factory-startup --python build_monster.py -- <output fold
 
 ### Source note
 The look was inspired by a reference drawing whose artist and license are not recorded here. Check its origin before using a close likeness in a released game.
+
+## The Hollow (change request 13)
+![The Hollow, posed](hollow-3d/preview-posed.png)
+
+The waterpark's monster. The ball-pit nights keep the grinning monster above; even nights (the waterpark) bring the Hollow. It is our own creature, made from a reference photo used only as a mood guide: an eyeless, stooping thing about 2.6 m tall, with a long vertical gape full of needle teeth, ribs and spine showing through pale, faintly yellow skin, arms that hang to its shins with five long fingers, and four long splayed toes.
+
+| File | What it is |
+|---|---|
+| `hollow-3d/build_hollow.py` | The script that generates everything (same pipeline as `build_monster.py`) |
+| `hollow-3d/hollow.blend` | Blender 5.3 file: mesh, teeth, nails and skeleton |
+| `hollow-3d/hollow.glb` | Export for Godot; the game loads its own copy, `src/monster/model/hollow.glb` |
+| `hollow-3d/preview-*.png` | Renders: front/side/back, head front/three-quarter/side, gape open, hand, feet, posed |
+
+About 55,800 triangles and 59 bones. The bone names match the grinning monster's, plus `finger4` and `toe4`, so `src/monster/tall_body.gd` drives both bodies. The skin uses two baked 4096 x 4096 textures (colour and normal map); teeth and nails use vertex colours. The build takes about 25 seconds.
+
+Rebuild (overwrites files in the output folder), then copy `hollow.glb` to `src/monster/model/`:
+```bash
+blender --background --factory-startup --python build_hollow.py -- <output folder>
+```
+For a quick draft, set `HOLLOW_QUICK=1` (coarser sculpt, small textures); `HOLLOW_SHOTS=front,head-gape` renders only the named previews.
+
+See it in the game: `godot --path . res://tools/closeup.tscn -- model=hollow` (add `night=monster` or `night=scare` to see it on a waterpark night or catching you).

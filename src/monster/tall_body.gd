@@ -1,7 +1,10 @@
 class_name TallBody
 extends Node3D
-## The Tall One's body: the model in model/monster.glb (three metres of grey skin
-## over bone, hollow eyes and a grin that never closes), moved entirely by code.
+## The Tall One's body, moved entirely by code. Two models share one skeleton
+## layout: the grinner (model/monster.glb: three metres of grey skin over bone,
+## hollow eyes and a grin that never closes) on ball-pit nights, and the Hollow
+## (model/hollow.glb: eyeless and stooping, a long gape, arms to its shins) on
+## waterpark nights (CR13).
 ## Feet, and hands when they carry weight, are planted in the world: they stay
 ## where they land and lift to step, so it never slides. Spine, head, arms and
 ## the idle acts are layered on top. Faces +Z. Its owner sets `stance`, `mouth`
@@ -10,7 +13,18 @@ extends Node3D
 ## Something worth a sound: &"step", &"crack", &"sniff" or &"scrape".
 signal beat(kind: StringName)
 
-const MODEL := "res://src/monster/model/monster.glb"
+## Each body and what the code needs to know about it that its skeleton does not say.
+## ball: the ball of the left foot at rest. head: the middle of the head at rest.
+## tint: multiplies the baked skin. name: what the morning calls it.
+const MODELS := {
+	&"grinner": {"path": "res://src/monster/model/monster.glb", "ball": Vector3(0.232, 0.095, 0.0),
+		"head": Vector3(0, 2.72, 0.1), "tint": Color(0.6, 0.59, 0.575), "name": "The Tall One"},
+	&"hollow": {"path": "res://src/monster/model/hollow.glb", "ball": Vector3(0.18, 0.052, 0.105),
+		"head": Vector3(0, 2.42, 0.17), "tint": Color(0.82, 0.81, 0.79), "name": "The Hollow"},
+}
+## The stance table below was made for the grinner: its hip height and arm length.
+const HIP_BASE := 1.62
+const ARM_BASE := 1.042
 ## Every stance, in the order they travel to a co-op guest.
 const STANCE_IDS: Array[StringName] = [&"stand", &"listen", &"stalk", &"run", &"scare", &"crawl", &"climb", &"drop", &"duck", &"check"]
 ## Idle acts and how long each lasts. The order travels to a co-op guest too.
@@ -52,7 +66,6 @@ const GALLOP_BEAT: Array[float] = [0.0, 0.13, 0.5, 0.63]
 ## It goes down on all fours this close to whoever it chases.
 const DOWN_AT := 6.5
 const UPRIGHT_FOR := 0.9
-const BALL := 0.095
 const TELEPORT := 1.5
 
 ## One of STANCE_IDS.
@@ -70,6 +83,8 @@ var act := &""
 var act_side := 1.0
 ## Plain graphics (Store's Detailed off) use lighter versions of the model.
 var detailed := true
+## Which of MODELS it wears. Change it with use_model().
+var kind := &"grinner"
 
 
 ## A foot or hand that can carry weight.
@@ -85,6 +100,7 @@ class Limb:
 	var last_phase := 0.0
 
 
+var _model: Node3D
 var _skeleton: Skeleton3D
 var _bone: Dictionary[StringName, int] = {}
 var _rest: Array[Transform3D] = []
@@ -95,6 +111,12 @@ var _limbs: Array[Limb] = []
 var _leg := Vector3.ZERO
 var _arm := Vector2.ZERO
 var _hock := Vector3.ZERO
+var _ball := Vector3.ZERO
+var _thigh := Vector3.ZERO
+var _toes := 0
+## Stance heights and arm reach, scaled from the grinner's to this body's.
+var _hip_scale := 1.0
+var _arm_scale := 1.0
 
 var _hold: Dictionary = {}
 var _time := 0.0
@@ -126,10 +148,37 @@ var _snap := Vector3.ZERO
 var _snap_until := 0.0
 
 
-func _init() -> void:
+func _init(id: StringName = &"grinner") -> void:
 	detailed = Store.settings.detailed
 	_hold = (HOLD[&"stand"] as Dictionary).duplicate()
+	kind = id if MODELS.has(id) else &"grinner"
 	_build()
+
+
+## The monster for a map: the Hollow haunts the waterpark, the grinner the ball-pit (CR13 H3).
+static func model_for_map(map_kind: StringName) -> StringName:
+	return &"hollow" if map_kind == HouseLayout.WATERPARK else &"grinner"
+
+
+## Swaps the body for another of MODELS. Stance, act and mouth carry over.
+func use_model(id: StringName) -> void:
+	if id == kind or not MODELS.has(id):
+		return
+	kind = id
+	_model.free()
+	_bone.clear()
+	_rest.clear()
+	_parent.clear()
+	_fingers.clear()
+	_limbs.clear()
+	_build()
+	if is_inside_tree():
+		_plant_all()
+
+
+## What the morning calls it.
+func display_name() -> String:
+	return MODELS[kind].name
 
 
 func _ready() -> void:
@@ -139,10 +188,11 @@ func _ready() -> void:
 
 
 func _build() -> void:
-	var model: Node = (load(MODEL) as PackedScene).instantiate()
-	add_child(model)
-	_skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
-	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+	var info: Dictionary = MODELS[kind]
+	_model = (load(info.path) as PackedScene).instantiate()
+	add_child(_model)
+	_skeleton = _model.find_children("*", "Skeleton3D", true, false)[0]
+	for mesh: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 		mesh.layers = HouseBuilder.MOVING_LAYER
 		mesh.extra_cull_margin = 1.5
 		_dress(mesh)
@@ -153,12 +203,19 @@ func _build() -> void:
 		_parent.append(_skeleton.get_bone_parent(i))
 		_rest.append(_skeleton.get_bone_global_rest(i))
 	_now = _rest.duplicate()
+	_ball = info.ball
+	_thigh = _at(&"thigh_L") - _at(&"hips")
+	_hip_scale = _at(&"hips").y / HIP_BASE
 	var hip := _at(&"thigh_L")
 	var knee := _at(&"shin_L")
 	var hock := _at(&"foot_L")
 	_hock = hock - _ball_rest(1.0)
 	_leg = Vector3(hip.distance_to(knee), knee.distance_to(hock), _hock.length())
 	_arm = Vector2(_at(&"upper_arm_L").distance_to(_at(&"forearm_L")), _at(&"forearm_L").distance_to(_at(&"hand_L")))
+	_arm_scale = (_arm.x + _arm.y) / ARM_BASE
+	_toes = 0
+	while _bone.has(StringName("toe%d_L" % (_toes + 1))):
+		_toes += 1
 	for i in 4:
 		var limb := Limb.new()
 		limb.side = -1.0 if i % 2 == 0 else 1.0
@@ -166,7 +223,9 @@ func _build() -> void:
 		_limbs.append(limb)
 	for side: float in [-1.0, 1.0]:
 		var axis := _finger_dir(side).cross(Vector3.BACK).normalized()
-		for finger: String in ["finger1", "finger2", "finger3", "thumb"]:
+		for finger: String in ["finger1", "finger2", "finger3", "finger4", "thumb"]:
+			if not _bone.has(StringName("%s_1%s" % [finger, _suffix(side)])):
+				continue
 			for joint in 3:
 				var bone: int = _bone[StringName("%s_%d%s" % [finger, joint + 1, _suffix(side)])]
 				_fingers.append({"bone": bone, "side": 0 if side < 0.0 else 1, "joint": joint, "thumb": finger == "thumb",
@@ -181,7 +240,7 @@ func _dress(mesh: MeshInstance3D) -> void:
 	if material == null:
 		return
 	if material.albedo_texture != null:
-		material.albedo_color = Color(0.6, 0.59, 0.575)
+		material.albedo_color = MODELS[kind].tint
 		material.roughness = 0.7
 		material.metallic_specular = 0.25
 	else:
@@ -204,7 +263,7 @@ func _at(bone: StringName) -> Vector3:
 
 ## The ball of the foot in the model's own pose: where the toes meet.
 func _ball_rest(side: float) -> Vector3:
-	return Vector3(side * 0.232, BALL, 0.0)
+	return Vector3(side * _ball.x, _ball.y, _ball.z)
 
 
 func _finger_dir(side: float) -> Vector3:
@@ -257,7 +316,7 @@ func apply_pose_code(code: int) -> void:
 ## The middle of the head, in world space.
 func head_position() -> Vector3:
 	var head: int = _bone[&"head"]
-	return global_transform * (_now[head] * (_rest[head].affine_inverse() * Vector3(0, 2.72, 0.1)))
+	return global_transform * (_now[head] * (_rest[head].affine_inverse() * (MODELS[kind].head as Vector3)))
 
 
 # --- Every frame -----------------------------------------------------------
@@ -333,7 +392,7 @@ func _spot(limb: Limb) -> Vector3:
 	var quad: float = _hold.quad
 	if limb.hand:
 		return Vector3(limb.side * 0.25, 0.1, 0.3)
-	return Vector3(limb.side * lerpf(0.17, 0.27, quad), BALL, lerpf(0.02, -0.6, quad))
+	return Vector3(limb.side * lerpf(0.17, 0.27, quad), _ball.y, lerpf(0.02, -0.6, quad))
 
 
 func _plant_all() -> void:
@@ -439,7 +498,7 @@ static func _euler(x: float, y: float, z: float) -> Basis:
 func _pose_trunk(delta: float) -> void:
 	var quad: float = _hold.quad
 	var lean: float = _hold.lean
-	var hip: float = _hold.hip
+	var hip: float = _hold.hip * _hip_scale
 	var back: float = _hold.back
 	var e := smoothstep(0.0, 1.0, _ease_in)
 	var t := _act_time
@@ -555,7 +614,7 @@ func _overreach(hips: Vector3, delta: float) -> float:
 			var limb := _limbs[i]
 			if limb.swing >= 0.0:
 				continue
-			var joint := hips + Vector3(limb.side * 0.095, 0, 0.015)
+			var joint := hips + Vector3(limb.side * _thigh.x, _thigh.y, _thigh.z)
 			var hock := into * limb.at + _hock_offset(limb)
 			var flat := Vector2(hock.x - joint.x, hock.z - joint.z).length()
 			var reach := (_leg.x + _leg.y) * 0.985
@@ -609,7 +668,7 @@ func _pose_legs(_delta: float) -> void:
 		_aim(_bone[StringName("foot" + tail)], _ball_rest(limb.side) - _at(StringName("foot" + tail)), ball - bent[1], Vector3.BACK, ahead)
 		# Toes lie flat while the foot is down and hang when it lifts.
 		var droop := 0.55 * sin(PI * clampf(limb.swing, 0.0, 1.0)) if limb.swing >= 0.0 else 0.0
-		for toe in 3:
+		for toe in _toes:
 			_turn(_bone[StringName("toe%d%s" % [toe + 1, tail])], Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, droop + (0.6 if stance == &"drop" else 0.0)))
 
 
@@ -633,7 +692,7 @@ func _pose_arms(delta: float) -> void:
 		var joint := _now[shoulder] * (_rest[shoulder].affine_inverse() * _rest[upper].origin)
 		var beat_at := TAU * _phase + PI * i
 		# Hanging or held out, swinging against the legs.
-		var want := joint + (_hold.arm as Vector3) * out
+		var want := joint + (_hold.arm as Vector3) * out * _arm_scale
 		var dir := (_hold.dir as Vector3) * out
 		var palm := (_hold.palm as Vector3) * out
 		var curl := 0.32 + 0.08 * sin(_time * 1.3 + i)

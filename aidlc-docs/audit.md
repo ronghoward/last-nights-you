@@ -1179,3 +1179,27 @@
 **Context**: CR12 OPERATIONS - v2.7.0 release (user instruction "Create the new version and push").
 
 ---
+
+## CR13 - Request
+**Timestamp**: 2026-12-21T10:10:00Z
+**User Input**: "[Image #1] Lets model this monster in blender so we can use it in the game" (reference image: WhatsApp Image 2026-12-21 at 10.06.51.jpeg - a gaunt, eyeless, pale humanoid with a long gaping mouth and very long arms in a yellow corridor)
+**AI Response**: Workspace detection: brownfield, existing reverse-engineering and CR10 Blender pipeline (`art/monster-3d/build_monster.py`). Asked two questions in chat.
+**Context**: CR13 INCEPTION - Workspace Detection.
+
+---
+
+## CR13 - Answers
+**Timestamp**: 2026-12-21T10:12:00Z
+**User Input**: "Where should this new long-armed, eyeless monster go?" = "Second monster, waterpark"; "How should I run the AI-DLC stages for this change?" = "Auto-approve (Recommended)"
+**AI Response**: Wrote `inception/requirements/change-request-13.md` (H1-H8). Branch `cr13-hollow`. Workflow plan: single unit; skip User Stories, Application Design, Units, Functional/NFR/Infra design; execute Code Generation and Build and Test. Auto-approved.
+**Context**: CR13 INCEPTION - Requirements Analysis and Workflow Planning, auto-approved.
+
+---
+
+## CR13 - Code Generation and Build and Test complete
+**Timestamp**: 2026-12-21T10:45:00Z
+**User Input**: (none; auto-approved)
+**AI Response**: Built `art/hollow-3d/build_hollow.py` and iterated on previews (neck tendons, chest, ribs, feet, thumb, bake ray distance). Final: 55,843 triangles, 59 bones. Copied `hollow.glb` to `src/monster/model/`. TallBody now takes a model (MODELS table, use_model, model_for_map); TallOne picks by `layout.kind`; Jumpscare and Night follow the monster; closeup `model=hollow`. Tests extended. Verified: GUT 182/182 (1944 asserts); autopilot seed=3 from=2 WON (night 2 escaped 1:28, exit 0); in-game stills of standing, stalking and the catch. Plan checkboxes all [x]. Committing on `cr13-hollow`; merge and release wait for the user.
+**Context**: CR13 CONSTRUCTION - Code Generation and Build and Test, auto-approved.
+
+---

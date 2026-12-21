@@ -98,6 +98,8 @@ func setup(new_nav: NavGraph, new_layout: HouseLayout, new_memory: HabitMemory, 
 	brain.gentle = gentle
 	_rng.seed = seed_value
 	_show.seed = seed_value + 1
+	# The waterpark has its own monster; host and guest both pick it by night (CR13 H3, H6).
+	body.use_model(TallBody.model_for_map(layout.kind))
 	body.beat.connect(_on_beat)
 	add_child(body)
 	visible = false

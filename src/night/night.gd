@@ -734,7 +734,7 @@ func _on_caught_player(player_id: int) -> void:
 		tall.visible = false
 		var scare := Jumpscare.new()
 		add_child(scare)
-		scare.play(player.camera, run.gentle, Store.settings.reduce_flashing)
+		scare.play(player.camera, run.gentle, Store.settings.reduce_flashing, tall.body.kind)
 		await scare.finished
 		if not is_inside_tree() or over:
 			return
@@ -745,7 +745,7 @@ func _on_caught_player(player_id: int) -> void:
 		_finish()
 		run.memory.learn(tall.log, false)
 		world.broadcast(WorldSync.Event.NIGHT_LOST, 0)
-		caught.emit("The Tall One", stats)
+		caught.emit(tall.body.display_name(), stats)
 		return
 	_schedule_respawn(player_id)
 
@@ -766,10 +766,10 @@ func _on_solo_caught() -> void:
 	stats.deaths = deaths
 	var scare := Jumpscare.new()
 	add_child(scare)
-	scare.play(player.camera, run.gentle, Store.settings.reduce_flashing)
+	scare.play(player.camera, run.gentle, Store.settings.reduce_flashing, tall.body.kind)
 	await scare.finished
 	_finish()
-	caught.emit("The Tall One", stats)
+	caught.emit(tall.body.display_name(), stats)
 
 
 ## R1 (CR9, I6): the caught player wakes where they were, after CAUGHT_RESPAWN.
@@ -990,7 +990,7 @@ func _on_guest_caught() -> void:
 	stats.deaths = deaths
 	var scare := Jumpscare.new()
 	add_child(scare)
-	scare.play(player.camera, run.gentle, Store.settings.reduce_flashing)
+	scare.play(player.camera, run.gentle, Store.settings.reduce_flashing, tall.body.kind)
 	await scare.finished
 	if is_inside_tree() and not over:
 		_caught = false
@@ -1062,8 +1062,8 @@ func _on_night_lost_guest() -> void:
 	stats.catches += 1
 	stats.keys = keys_found()
 	stats.deaths = deaths
-	hud.hint("The Tall One caught you both. The night is lost.", 6.0)
-	caught.emit("The Tall One", stats)
+	hud.hint("%s caught you both. The night is lost." % tall.body.display_name(), 6.0)
+	caught.emit(tall.body.display_name(), stats)
 
 
 func _own_player_id() -> int:

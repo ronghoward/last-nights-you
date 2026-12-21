@@ -1,13 +1,14 @@
 extends GutTest
 ## The Tall One's body (CR10): joints keep their length, planted feet stay put,
 ## the chase goes down on all fours up close, acts come and go, and a pose
-## survives the trip to a co-op guest.
+## survives the trip to a co-op guest. CR13: the same holds for the Hollow,
+## the waterpark's body, and each map gets its own monster.
 
 const TICK := 1.0 / 60.0
 
 
-func _body() -> TallBody:
-	var body := TallBody.new()
+func _body(kind := &"grinner") -> TallBody:
+	var body := TallBody.new(kind)
 	add_child_autofree(body)
 	body.set_process(false)
 	body.set_physics_process(false)
@@ -50,8 +51,16 @@ func test_a_reach_never_stretches_a_bone() -> void:
 
 
 func test_planted_feet_do_not_slide() -> void:
+	_feet_stay_planted(&"grinner")
+
+
+func test_the_hollows_planted_feet_do_not_slide() -> void:
+	_feet_stay_planted(&"hollow")
+
+
+func _feet_stay_planted(kind: StringName) -> void:
 	for gait: Array in [[&"stand", 1.6, 0.01], [&"stalk", 1.2, 0.01], [&"run", 4.4, 0.02]]:
-		var body := _body()
+		var body := _body(kind)
 		body.stance = gait[0]
 		_walk(body, gait[1], 1.5)
 		var held := {}
@@ -66,8 +75,8 @@ func test_planted_feet_do_not_slide() -> void:
 				else:
 					held[i] = _tip(body, limb)
 					worst[1] += 1)
-		assert_gt(worst[1], 2, "%s takes steps" % gait[0])
-		assert_lt(worst[0], gait[2], "%s: a planted foot stays where it landed" % gait[0])
+		assert_gt(worst[1], 2, "%s %s takes steps" % [kind, gait[0]])
+		assert_lt(worst[0], gait[2], "%s %s: a planted foot stays where it landed" % [kind, gait[0]])
 
 
 func test_the_chase_drops_to_all_fours_only_up_close() -> void:
@@ -135,10 +144,51 @@ func test_a_teleport_replants_the_feet() -> void:
 
 
 func test_the_hands_close_on_what_they_grab() -> void:
+	for kind: StringName in TallBody.MODELS:
+		var body := _body(kind)
+		body.stance = &"scare"
+		var high := 2.3 if kind == &"grinner" else 2.0
+		body.grab = PackedVector3Array([Vector3(-0.3, high, 0.8), Vector3(0.3, high, 0.8)])
+		for i in 30:
+			body.animate(TICK)
+		for i in [2, 3]:
+			assert_lt(_tip(body, body._limbs[i]).distance_to(body.grab[i - 2]), 0.01, "%s: the wrist is where it grabs" % kind)
+
+
+func test_each_map_has_its_own_monster() -> void:
+	assert_eq(TallBody.model_for_map(HouseLayout.WATERPARK), &"hollow")
+	assert_eq(TallBody.model_for_map(HouseLayout.BALLPIT), &"grinner")
+	for night in range(1, 8):
+		var want := &"hollow" if night % 2 == 0 else &"grinner"
+		assert_eq(TallBody.model_for_map(HouseLayout.map_kind(night)), want, "night %d" % night)
+
+
+func test_the_hollow_is_built_from_its_own_skeleton() -> void:
+	var hollow := _body(&"hollow")
+	var grinner := _body()
+	assert_eq(hollow._fingers.size(), 2 * 5 * 3, "five long fingers a hand, three joints each")
+	assert_eq(grinner._fingers.size(), 2 * 4 * 3, "the grinner keeps four")
+	assert_eq(hollow._toes, 4)
+	assert_eq(grinner._toes, 3)
+	assert_gt(hollow._arm.x + hollow._arm.y, (grinner._arm.x + grinner._arm.y) * 1.2, "its arms are longer")
+	assert_ne(hollow.display_name(), grinner.display_name())
+	# Standing still, its head is where its model says, and lower than the grinner's: it stoops.
+	for i in 60:
+		hollow.animate(TICK)
+		grinner.animate(TICK)
+	assert_lt(hollow.head_position().y, grinner.head_position().y)
+	assert_between(hollow.head_position().y, 1.7, 2.6)
+
+
+func test_use_model_swaps_the_body_and_keeps_working() -> void:
 	var body := _body()
-	body.stance = &"scare"
-	body.grab = PackedVector3Array([Vector3(-0.3, 2.3, 0.8), Vector3(0.3, 2.3, 0.8)])
-	for i in 30:
-		body.animate(TICK)
-	for i in [2, 3]:
-		assert_lt(_tip(body, body._limbs[i]).distance_to(body.grab[i - 2]), 0.01, "the wrist is where it grabs")
+	_walk(body, 1.6, 0.5)
+	body.use_model(&"hollow")
+	assert_eq(body.kind, &"hollow")
+	assert_eq(body._toes, 4)
+	assert_eq(body.find_children("*", "Skeleton3D", true, false).size(), 1, "the old body is gone")
+	_walk(body, 1.6, 1.0)
+	for i in 2:
+		assert_lt(body._limbs[i].at.distance_to(body.global_position), 1.2, "its feet are under it")
+	body.use_model(&"nobody")
+	assert_eq(body.kind, &"hollow", "an unknown model is ignored")
