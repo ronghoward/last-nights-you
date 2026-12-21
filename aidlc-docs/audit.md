@@ -1171,3 +1171,11 @@
 **Context**: CR12 CONSTRUCTION - Build and Test complete, auto-approved. Branch `cr12-waterpark`.
 
 ---
+
+## CR12 - Released v2.7.0
+**Timestamp**: 2026-12-21T09:20:00Z
+**User Input**: "Create the new version and push"
+**AI Response**: Released v2.7.0 per the user's explicit instruction: merged `cr12-waterpark` (fast-forward, d307e58) to `main`; bumped version 2.6.0 -> 2.7.0 in `project.godot` (config/version) and `export_presets.cfg` (macOS short_version/version, Windows file_version/product_version); committed the bump; tagged v2.7.0; exported macOS universal zip and Windows exe; verified the macOS signature; created the GitHub release "Last Night's You v2.7.0" with both artifacts; pushed `main` and the tag. CR11 remains parked on `cr11-organic-movement` (not included; awaiting playtest).
+**Context**: CR12 OPERATIONS - v2.7.0 release (user instruction "Create the new version and push").
+
+---
