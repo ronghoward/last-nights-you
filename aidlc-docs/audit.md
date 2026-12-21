@@ -1235,3 +1235,11 @@
 **Context**: CR14 CONSTRUCTION - auto-approved.
 
 ---
+
+## CR13 + CR14 - Release v2.8.0
+**Timestamp**: 2026-12-21T13:00:00Z
+**User Input**: "merge it and push a new release"
+**AI Response**: Merging `cr14-waterpark-hall` into `main` (fast-forward; main already has CR13), bumping 2.7.0 -> 2.8.0 in `project.godot` and `export_presets.cfg`, tagging v2.8.0, exporting the macOS zip and Windows exe, creating the GitHub release with both, pushing `main` and the tag.
+**Context**: OPERATIONS - release v2.8.0 (user instruction).
+
+---
