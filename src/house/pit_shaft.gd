@@ -41,11 +41,11 @@ func build(layout: HouseLayout, size: int) -> void:
 	pillars.layers = HouseBuilder.ALL_LAYERS
 	pillars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(pillars)
-	# The balls at the bottom, dim and very far away.
+	# The balls at the bottom, dim and very far away; dark water in the waterpark (CR12).
 	var bottom := PlaneMesh.new()
 	bottom.size = Vector2(span, span)
 	var sea := StandardMaterial3D.new()
-	sea.albedo_color = Color(0.16, 0.12, 0.14)
+	sea.albedo_color = Color(0.03, 0.08, 0.10) if layout.kind == HouseLayout.WATERPARK else Color(0.16, 0.12, 0.14)
 	sea.roughness = 0.9
 	bottom.material = sea
 	var floor_mesh := MeshInstance3D.new()

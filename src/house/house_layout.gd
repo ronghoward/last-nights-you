@@ -54,15 +54,25 @@ const PIECES := {
 	&"cubes": Vector3(1.8, 1.3, 1.2),
 	&"tunnel": Vector3(2.4, 1.2, 1.3),
 	&"pipe": Vector3(3.0, 1.25, 1.25),
+	## Waterpark (CR12): only ever placed on waterpark nights.
+	&"tube": Vector3(2.6, 3.6, 2.6),
+	&"scaffold": Vector3(2.0, 3.9, 2.0),
+	&"rusty_stairs": Vector3(2.2, 2.4, 1.6),
+	&"debris": Vector3(1.4, 0.8, 1.2),
 }
 const LOW: Array[StringName] = [&"block", &"steps", &"roller", &"dome", &"beam", &"cubes", &"tunnel"]
 const TALL: Array[StringName] = [&"column", &"slide", &"bags"]
 const CENTRE: Array[StringName] = [&"column", &"island", &"island"]
 const MID: Array[StringName] = [&"pipe", &"beam", &"block", &"roller", &"tunnel"]
 ## Pieces with a top you can stand on.
-const STANDABLE: Array[StringName] = [&"block", &"steps", &"roller", &"dome", &"island", &"beam", &"cubes", &"tunnel", &"slide"]
+const STANDABLE: Array[StringName] = [&"block", &"steps", &"roller", &"dome", &"island", &"beam", &"cubes", &"tunnel", &"slide", &"rusty_stairs", &"scaffold"]
 ## Pieces you can only get through crouching.
 const CROUCH_THROUGH: Array[StringName] = [&"tunnel", &"pipe"]
+## Waterpark furnish lists (CR12): picked only when kind == WATERPARK.
+const WATER_TALL: Array[StringName] = [&"tube", &"scaffold", &"rusty_stairs"]
+const WATER_LOW: Array[StringName] = [&"debris"]
+const WATER_CENTRE: Array[StringName] = [&"tube", &"scaffold"]
+const WATER_MID: Array[StringName] = [&"tube", &"scaffold", &"rusty_stairs", &"debris"]
 
 const LADDER := &"ladder"
 const NET := &"net"
@@ -88,7 +98,13 @@ const SOUTH := 2
 const WEST := 3
 const STEPS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 
+## Map kinds (CR12): odd nights are the ball-pit house, even nights the waterpark.
+const BALLPIT := &"ballpit"
+const WATERPARK := &"waterpark"
+
 var seed_value: int
+## Which map this layout is (CR12), set once in generate().
+var kind: StringName = BALLPIT
 var exit_room: Vector3i
 ## Edge id -> house size at which the doorway opens.
 var doors: Dictionary[int, int] = {}
@@ -110,6 +126,12 @@ var vent_rooms: Dictionary[Vector3i, Array] = {}
 
 static func size_for_night(night: int) -> int:
 	return clampi(5 + night, CORE, MAX)
+
+
+## Night 1 is the ball-pit; every even night is the waterpark (W2). One source of
+## truth: setup() and coop_spawns() both pass the night number, so host and guest agree.
+static func map_kind(night: int) -> StringName:
+	return WATERPARK if night % 2 == 0 else BALLPIT
 
 
 ## A random stream of its own for each decision, so systems never disturb each other.
@@ -175,9 +197,10 @@ static func wall_rect(wall: int, a0: float, a1: float, o0: float, o1: float) -> 
 	return Rect2(low, high - low)
 
 
-static func generate(seed_in: int, _night := 1) -> HouseLayout:
+static func generate(seed_in: int, night := 1) -> HouseLayout:
 	var layout := HouseLayout.new()
 	layout.seed_value = seed_in
+	layout.kind = map_kind(night)
 	for level in FLOORS:
 		layout._join_rooms(stream(seed_in, "doors/%d" % level), level)
 	layout.exit_room = Vector3i(stream(seed_in, "exit").randi_range(1, 2), 0, FLOORS - 1)
@@ -635,6 +658,8 @@ func _add_link(rng: RandomNumberGenerator, level: int, size: int, kind: StringNa
 
 
 func _furnish(room: Vector3i) -> Array:
+	if kind == WATERPARK:
+		return _furnish_waterpark(room)
 	var rng := stream(seed_value, "room/%d/%d/%d" % [room.x, room.y, room.z])
 	var link: Dictionary = link_rooms.get(room, {})
 	var busy_wall: int = link.wall if not link.is_empty() else -1
@@ -674,6 +699,59 @@ func _furnish(room: Vector3i) -> Array:
 		var size: Vector3 = PIECES[kind]
 		var footprint := size if wall == NORTH or wall == SOUTH else Vector3(size.z, size.y, size.x)
 		pieces.append(_piece(kind, room_origin(room) + wall_point(wall, ROOM / 2.0, 0.12 + size.z / 2.0), footprint, wall_yaw(wall), wall, -1, -1))
+	# Nothing stands on a vent or in front of its grate.
+	var clear := _vent_clearance(room)
+	pieces = pieces.filter(func(piece: Dictionary) -> bool: return not _overlaps(piece, room, clear))
+	# Every doorway, link and the spawn point must stay connected: drop pieces until they are.
+	var required := _required_cells(room)
+	while not pieces.is_empty() and not _connected(_room_grid(room, pieces, _link_blocks(room)), required):
+		pieces.pop_back()
+	return pieces
+
+
+## Waterpark furnishing (CR12): slides, scaffolding, rusted stairs and debris in place
+## of soft play. Same guarantees: at most two tall corners so a key always has somewhere
+## to lie in plain sight, nothing stands on a vent, and doorways and links stay connected.
+func _furnish_waterpark(room: Vector3i) -> Array:
+	var rng := stream(seed_value, "room/%d/%d/%d" % [room.x, room.y, room.z])
+	var link: Dictionary = link_rooms.get(room, {})
+	var busy_wall: int = link.wall if not link.is_empty() else -1
+	var closed_corners := {}
+	if not link.is_empty() and link.kind == RAMP:
+		for corner in 4:
+			if busy_wall in _corner_walls(corner):
+				closed_corners[corner] = true
+	var corners := [0, 1, 2, 3]
+	for i in range(3, 0, -1):
+		var j := rng.randi_range(0, i)
+		var swap: int = corners[i]
+		corners[i] = corners[j]
+		corners[j] = swap
+	# At most two tall corners, so a key always has somewhere to lie in plain sight.
+	var kinds: Array[StringName] = []
+	if rng.randf() < HIDEOUT_CHANCE:
+		kinds.append(&"hideout")
+	if rng.randf() < 0.7:
+		kinds.append(_pick(rng, WATER_TALL))
+	while kinds.size() < 4:
+		kinds.append(_pick(rng, WATER_LOW) if rng.randf() < 0.75 else &"")
+	var pieces := []
+	for i in 4:
+		if kinds[i] != &"" and not closed_corners.has(corners[i]):
+			pieces.append(_corner_piece(room, kinds[i], corners[i], rng, busy_wall))
+	if rng.randf() < 0.35 and link.is_empty():
+		var centre_kind := _pick(rng, WATER_CENTRE)
+		pieces.append(_piece(centre_kind, room_centre(room), PIECES[centre_kind], 0.0, -1, -1, -1))
+	for wall in 4:
+		var chance := rng.randf()
+		var wall_kind := _pick(rng, WATER_MID)
+		if wall == busy_wall or chance >= MID_CHANCE or not _solid_wall(room, wall, MAX):
+			continue
+		if room == exit_room and wall == NORTH:
+			continue
+		var size: Vector3 = PIECES[wall_kind]
+		var footprint := size if wall == NORTH or wall == SOUTH else Vector3(size.z, size.y, size.x)
+		pieces.append(_piece(wall_kind, room_origin(room) + wall_point(wall, ROOM / 2.0, 0.12 + size.z / 2.0), footprint, wall_yaw(wall), wall, -1, -1))
 	# Nothing stands on a vent or in front of its grate.
 	var clear := _vent_clearance(room)
 	pieces = pieces.filter(func(piece: Dictionary) -> bool: return not _overlaps(piece, room, clear))

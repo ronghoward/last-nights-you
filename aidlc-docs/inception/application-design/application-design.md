@@ -1,58 +1,31 @@
-# Application Design (consolidated)
+# Application Design (consolidated) - CR12 The waterpark
 
-**Style**: a single Godot application in two layers. Rules are plain classes driven by data and seeds. The world and UI are nodes built in code that read those rules.
+## Goal
+Keep the ball-pit house and add ONE new map - an abandoned waterpark matching the reference image (giant spiral tube slides in blue/yellow/orange winding through a dark industrial interior with metal scaffolding, rusty stair platforms, cobwebs, grime and dim flashlight lighting). The map is chosen by night: odd = ball-pit, even = waterpark (W2). The waterpark reuses the room grid, navigation, monster, co-op, keys and the waking door (W7), gets its own dark-water void (W6), and must be playable end to end (W8) with co-op (W9).
 
-**Key decisions**
-| Decision | Why |
+## Design in one paragraph
+`HouseLayout.generate(seed, night)` derives a `kind` field (`ballpit` for odd nights, `waterpark` for even) - the single source of truth, so host and co-op guests agree automatically because they regenerate from the same (seed, night). `HouseBuilder` gains a second look table (`WATERPARK_LOOKS`, same nine theme keys, grimy industrial palette, dark-water colours) behind one accessor `looks_for(layout)` that replaces all three direct `LOOKS` reads. Waterpark rooms are furnished with new furniture kinds - `tube` (giant spiral slide segments), `scaffold`, `rusty_stairs`, `debris` - built in `FurnitureModels` with collision arms in `_collide_piece`. The void becomes dark water: the existing ball-sea shader is reused with dark-water palettes, `BallPit`/`BallSpray` are skipped on waterpark nights, `PitShaft` keeps its industrial structure with a darkened bottom, and the fall/kill logic in `Player`/`Night` stays unchanged (cosmetic strings only). Slides are decorative; navigation keeps reusing LADDER/NET/RAMP, so `NavGraph` is untouched. A new `tools/night_jump` scene boots Night at a command-line `night=N` so the waterpark can be tested directly.
+
+## Components
+See `components.md` (definitions and responsibilities) and `component-methods.md` (interface contracts). Components changed: HouseLayout, HouseBuilder, FurnitureModels, PitShaft, Night (+ conditional BallPit/BallSpray, Player null-guard). Unchanged: NavGraph, monster, net, shell, WorldSync/Session.
+
+## Services
+See `services.md`. No new services; Night remains the orchestrator with a kind-conditional build list; generation stays deterministic from (seed, night).
+
+## Dependencies
+See `component-dependency.md`. Update sequence: HouseLayout -> FurnitureModels/HouseBuilder -> PitShaft -> Night -> night_jump tool -> tests. Rollback is trivial (single branch, ball-pit preserved behind the kind flag).
+
+## Risks and mitigations
+| Risk | Mitigation |
 |---|---|
-| Sampled recordings, not input replay | No drift, can run backwards, small |
-| Layout only grows during a run | Old routes always stay walkable |
-| One navigation grid for chasing and for tests | What is proven reachable is what the game uses |
-| Saves hold the seed and recordings, not the world | Small saves, deterministic rebuild |
+| Ball-pit regressions | Kind flag defaults to ball-pit; existing GUT suite must stay green unchanged |
+| Unwinnable waterpark night | PBT-03 property tests: validity, navigability, keys reachable across even-night seeds |
+| Slide geometry frame cost | Slides batched and streamed like existing furniture; GPU work stays parked |
+| Co-op map mismatch | `coop_spawns` derives kind from the same night number as `setup()` |
+| Null spray on waterpark | Player splash call site null-guarded |
 
-Details: [components](components.md), [methods](component-methods.md), [services](services.md), [dependencies](component-dependency.md).
-
----
-
-# Change Request 6 - Application design summary
-
-Detail: the CR6 sections of `components.md`, `component-methods.md`, `services.md`, `component-dependency.md`, and the new `network-protocol.md`.
-
-- **Three modes, one code path.** A night runs as SOLO, HOST or GUEST. Solo is a host without a guest. Only solo or host decides anything; the guest builds the same world from the seed, moves itself, and mirrors the rest.
-- **Night stays network-free.** WorldSync is the only bridge between Night or Lobby and NetSession, so tests and solo play don't touch networking.
-- **World**: HouseLayout goes to three floors of `Vector3i` rooms (up to 12x12 each) with ladders, ramps, drop gaps and deadly pit gaps. NavGraph links floors. HouseBuilder builds only rooms near players. PitShaft has the kill plane.
-- **The Tall One** (`src/monster/`) replaces the echoes: TallOne (world), TallBody (procedural sketch body), MonsterBrain, Hearing, Sight, HabitMemory and RouteLog (week memory), LineBook, Voice and MetaWatcher (self-aware), Jumpscare.
-- **Player**: ladders, mantle, Flashlight with Battery, falling death and respawn. PersonBody gives the partner (and your own arm) an animated human body.
-- **Lobby** replaces the title: confetti room, Solo and Co-op pads, CoopPanel for host or join.
-- **Net** (`src/net/`): NetSession (ENet, handshake, UPnP), Protocol (validated messages), WorldSync, Interpolator, MoveCheck. The guest moves itself; the host checks moves.
-- **Save v3**: HabitMemory and deaths in RunState; old saves are recognised and replaced with a message.
-- **Removed**: `src/echo/` (git history keeps it), Screens.title, the lantern.
-
-## Story ownership (consistency check)
-| Stories | Owning components |
-|---|---|
-| S19, S22, S23 | HouseLayout, NavGraph, HouseBuilder |
-| S20 | HouseBuilder (streaming), HouseLayout (size) |
-| S21 | Player (mantle), HouseLayout (standable tops) |
-| S24 | PitShaft, NightPlan, HouseLayout |
-| S25, S47 | Player, Night, CoopRules, Hud |
-| S26, S27 | TallOne, TallBody |
-| S28 | Hearing, Player noise, NavGraph.route_distance |
-| S29 | MonsterBrain, TallOne |
-| S30 | Sight, Flashlight.beam |
-| S31 | HabitMemory, RouteLog, Hideout, RunState |
-| S32 | LineBook, Voice, Hud.subtitle |
-| S33 | MetaWatcher, LineBook, Lobby |
-| S34 | Jumpscare |
-| S35 | NightStats, RunState |
-| S36 | Night, Main |
-| S37, S38 | Flashlight, Battery, Ladder, Player, Hud |
-| S39, S40 | Lobby, Pad, Main |
-| S41 | SaveCodec, Main, Lobby |
-| S42, S43, S44 | CoopPanel, NetSession |
-| S45, S46 | WorldSync, Night, Partner, PersonBody |
-| S48 | Main, Screens (read-only morning), WorldSync |
-| S49 | NetSession, Main, Night.partner_left |
-| S50 | Interpolator, Protocol, MoveCheck |
-
-Every story S19-S50 has an owner. Rules still never depend on nodes.
+## Test path (answers "can i test the new map")
+- New Week -> night 2 is the waterpark.
+- `tools/night_jump.tscn` with `night=2` boots the waterpark directly.
+- Autopilot: `godot --headless --path . res://tools/autopilot.tscn -- seed=35 nights=7 from=2`.
+- GUT suite + new PBT waterpark tests.

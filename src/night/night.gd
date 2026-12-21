@@ -35,8 +35,17 @@ const OPENINGS: Array[String] = [
 	"One more night. The door is still at the top.",
 ]
 
+## Waterpark openings (CR12, BR11): the same dread, different rooms.
+const WATERPARK_OPENINGS: Array[String] = [
+	"The water is dark and the lights are low.\nThe door is still at the top.",
+	"Every pool is drained. Something else is in them.",
+	"The slides go up further than they did.",
+]
+
 var run: RunState
 var layout: HouseLayout
+## CR12: true on even nights - the abandoned waterpark replaces the ball pit.
+var waterpark := false
 var plan: NightPlan
 var nav: NavGraph
 var player := Player.new()
@@ -121,6 +130,7 @@ func setup(new_run: RunState, new_mode: Mode = Mode.SOLO) -> void:
 	run = new_run
 	mode = new_mode
 	layout = HouseLayout.generate(run.seed_value, run.night)
+	waterpark = layout.kind == HouseLayout.WATERPARK
 	plan = NightPlan.create(layout, run.seed_value, run.night)
 	nav = NavGraph.build(layout, plan.size)
 
@@ -134,12 +144,14 @@ func _ready() -> void:
 	add_child(builder)
 	shaft.build(layout, plan.size)
 	add_child(shaft)
-	pit.build(layout, Store.settings.detailed)
-	add_child(pit)
-	if Store.settings.detailed:
-		spray = BallSpray.new()
-		spray.build(_balls_at)
-		add_child(spray)
+	# Waterpark nights have no ball pit or spray; dark water covers the rooms instead (BR8).
+	if not waterpark:
+		pit.build(layout, Store.settings.detailed)
+		add_child(pit)
+		if Store.settings.detailed:
+			spray = BallSpray.new()
+			spray.build(_balls_at)
+			add_child(spray)
 	add_child(player)
 	if Store.settings.detailed:
 		player.add_dust()
@@ -160,7 +172,7 @@ func _ready() -> void:
 		keys.append(lost_key)
 	for piece in layout.hideouts(plan.size):
 		var hideout := Hideout.new()
-		hideout.setup(piece, HouseBuilder.LOOKS[layout.themes[HouseLayout.room_at(piece.pos)]])
+		hideout.setup(piece, HouseBuilder.looks_for(layout)[layout.themes[HouseLayout.room_at(piece.pos)]])
 		# HD4: a hideout it has checked before shows fingers for the week.
 		hideout.checked = run.memory.was_checked(hideout.id)
 		add_child(hideout)
@@ -187,7 +199,12 @@ func _ready() -> void:
 	hud.night = self
 	add_child(hud)
 	apply_settings()
-	hud.announce(Days.day_name(run.night), OPENINGS[run.night - 1] if run.night <= OPENINGS.size() else "You could have woken up.")
+	var opening: String
+	if waterpark:
+		opening = WATERPARK_OPENINGS[(run.night / 2 - 1) % WATERPARK_OPENINGS.size()]
+	else:
+		opening = OPENINGS[run.night - 1] if run.night <= OPENINGS.size() else "You could have woken up."
+	hud.announce(Days.day_name(run.night), opening)
 	Sound.set_mood(&"night")
 
 
@@ -293,8 +310,9 @@ func _physics_process(delta: float) -> void:
 		visited[HouseLayout.room_at(player.position)] = true
 	builder.show_around([player.position])
 	var level := HouseLayout.level_at(player.position.y)
-	pit.set_holes(_holes_near(player.position, level))
-	pit.follow(player.position, [], delta, level)
+	if not waterpark:
+		pit.set_holes(_holes_near(player.position, level))
+		pit.follow(player.position, [], delta, level)
 	if spray:
 		var stride := Vector3(player.velocity.x, 0.0, player.velocity.z)
 		spray.wade(player.position, stride, stride.length(), delta)
@@ -542,7 +560,7 @@ func _on_died(_cause: StringName) -> void:
 	stats.deaths = deaths
 	tall.log.note(_own_player_id(), time, &"fell", player.position)
 	Sound.play(&"death", -4.0, 0.8)
-	hud.fade_death("You fell")
+	hud.fade_death("You fell into the dark water" if waterpark else "You fell")
 	await get_tree().create_timer(FALL_PAUSE).timeout
 	if not is_inside_tree() or over:
 		return
@@ -1184,7 +1202,7 @@ func _update_hints() -> void:
 		_hint_once(&"battery", "The flashlight is dying. Switch it off for a while and it will recharge.")
 	var here := HouseLayout.room_at(player.position)
 	if HouseLayout.is_open(here, plan.size) and not layout.gap_in(here, plan.size).is_empty() and layout.gap_in(here, plan.size).deadly:
-		_hint_once(&"gap", "A gap in the floor. There is nothing under floor 1.")
+		_hint_once(&"gap", "A gap in the floor. Dark water lies far under floor 1." if waterpark else "A gap in the floor. There is nothing under floor 1.")
 
 
 func _hint_once(id: StringName, text: String) -> void:
@@ -1204,10 +1222,12 @@ func _update_ambience(delta: float) -> void:
 		Sound.play_at(&"settle", spot, randf_range(-16.0, -8.0), randf() < 0.5)
 
 
-## The ball colours of the room at a point, for balls thrown up there.
+## The ball colours of the room at a point, for balls thrown up there; dark water
+## colours in the waterpark (CR12).
 func _balls_at(at: Vector3) -> Array:
 	var theme: Variant = layout.themes.get(HouseLayout.room_at(at))
-	return HouseBuilder.LOOKS[theme].balls if theme != null else HouseBuilder.LOOKS.values()[0].balls
+	var looks := HouseBuilder.looks_for(layout)
+	return looks[theme].balls if theme != null else looks.values()[0].balls
 
 
 ## Wake up facing an open doorway.

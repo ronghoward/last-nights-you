@@ -41,6 +41,39 @@ const SIGNS: Array[String] = [
 	"MIND THE GAP", "ALL FLOORS\nARE THE SAME FLOOR",
 ]
 
+## Abandoned waterpark palette (CR12): grimy industrial walls under dim, moody lamps.
+## The "balls" entries feed the ball-sea shader as dark water instead of balls, and
+## "slide" carries the tube-slide accent (blue / yellow / orange across the themes).
+const WATER := Color(0.05, 0.14, 0.16)
+const DEEP := Color(0.03, 0.09, 0.11)
+const SLUDGE := Color(0.08, 0.17, 0.15)
+const GRIME := Color(0.34, 0.33, 0.29)
+const RUST := Color(0.48, 0.28, 0.16)
+const STEEL := Color(0.42, 0.44, 0.47)
+const ORANGE := Color(0.92, 0.40, 0.06)
+
+const WATERPARK_LOOKS := {
+	&"rainbow": {"wall": Color(0.30, 0.31, 0.33), "wp": P.PANEL, "tint": STEEL, "other": GRIME, "lamp": Color(0.55, 0.62, 0.70), "balls": [WATER, DEEP, SLUDGE, Color(0.04, 0.11, 0.13)], "slide": B},
+	&"lemon": {"wall": Color(0.33, 0.32, 0.28), "wp": P.TILES, "tint": GRIME, "other": RUST, "lamp": Color(0.62, 0.55, 0.42), "balls": [DEEP, WATER, Color(0.06, 0.13, 0.12), SLUDGE], "slide": Y},
+	&"ocean": {"wall": Color(0.27, 0.30, 0.33), "wp": P.TILES, "tint": STEEL, "other": Color(0.24, 0.30, 0.34), "lamp": Color(0.48, 0.58, 0.66), "balls": [WATER, Color(0.04, 0.12, 0.16), DEEP, SLUDGE], "slide": ORANGE},
+	&"mint": {"wall": Color(0.29, 0.32, 0.30), "wp": P.TILES, "tint": Color(0.36, 0.42, 0.38), "other": GRIME, "lamp": Color(0.50, 0.60, 0.55), "balls": [SLUDGE, WATER, DEEP, Color(0.06, 0.15, 0.13)], "slide": B},
+	&"rose": {"wall": Color(0.34, 0.30, 0.30), "wp": P.PANEL, "tint": Color(0.46, 0.34, 0.32), "other": RUST, "lamp": Color(0.60, 0.50, 0.48), "balls": [DEEP, SLUDGE, WATER, Color(0.07, 0.12, 0.12)], "slide": Y},
+	&"bone": {"wall": Color(0.35, 0.34, 0.31), "wp": P.TILES, "tint": Color(0.52, 0.50, 0.45), "other": GRIME, "lamp": Color(0.58, 0.60, 0.62), "balls": [WATER, Color(0.05, 0.12, 0.14), DEEP, SLUDGE], "slide": ORANGE},
+	&"midnight": {"wall": Color(0.16, 0.17, 0.22), "wp": P.PANEL, "tint": Color(0.14, 0.15, 0.20), "other": STEEL, "lamp": Color(0.42, 0.48, 0.62), "balls": [DEEP, Color(0.03, 0.07, 0.10), WATER, SLUDGE], "slide": B},
+	&"tangerine": {"wall": Color(0.36, 0.30, 0.26), "wp": P.PANEL, "tint": RUST, "other": GRIME, "lamp": Color(0.62, 0.52, 0.40), "balls": [SLUDGE, DEEP, WATER, Color(0.06, 0.11, 0.10)], "slide": Y},
+	&"violet": {"wall": Color(0.26, 0.24, 0.30), "wp": P.TILES, "tint": Color(0.34, 0.30, 0.40), "other": STEEL, "lamp": Color(0.50, 0.48, 0.60), "balls": [WATER, DEEP, SLUDGE, Color(0.05, 0.10, 0.14)], "slide": ORANGE},
+}
+
+const WATERPARK_SIGNS: Array[String] = [
+	"NO SWIMMING", "POOL CLOSED\nINDEFINITELY", "DRAIN CLEANING\nIN PROGRESS", "NO LIFEGUARD\nON DUTY",
+	"SHOWER FIRST\n(NEVER DID)", "DEPTH: UNKNOWN", "LAST ENTRY:\nYESTERDAY", "DO NOT DIG",
+	"MIND THE GAP", "ALL FLOORS\nARE THE SAME FLOOR",
+]
+
+## The look table for this layout's map kind (CR12).
+static func looks_for(layout: HouseLayout) -> Dictionary:
+	return WATERPARK_LOOKS if layout.kind == HouseLayout.WATERPARK else LOOKS
+
 var layout: HouseLayout
 var size: int
 var detailed := true
@@ -98,7 +131,7 @@ static func palette(from: HouseLayout, level: int) -> ImageTexture:
 	var image := Image.create_empty(HouseLayout.MAX * 4, HouseLayout.MAX, false, Image.FORMAT_RGB8)
 	for z in HouseLayout.MAX:
 		for x in HouseLayout.MAX:
-			var colors: Array = LOOKS[from.themes[Vector3i(x, z, level)]].balls
+			var colors: Array = looks_for(from)[from.themes[Vector3i(x, z, level)]].balls
 			for i in 4:
 				image.set_pixel(x * 4 + i, z, colors[i])
 	return ImageTexture.create_from_image(image)
@@ -225,7 +258,8 @@ func _process(delta: float) -> void:
 func _build_room(room: Vector3i) -> Node3D:
 	var node := Node3D.new()
 	node.position = HouseLayout.room_origin(room)
-	var look: Dictionary = LOOKS[layout.themes[room]]
+	var waterpark := layout.kind == HouseLayout.WATERPARK
+	var look: Dictionary = looks_for(layout)[layout.themes[room]]
 	var label := "%d/%d/%d" % [room.x, room.y, room.z]
 	var rng := HouseLayout.stream(layout.seed_value, "decor/" + label)
 	var web_rng := HouseLayout.stream(layout.seed_value, "webs/" + label)
@@ -240,12 +274,13 @@ func _build_room(room: Vector3i) -> Node3D:
 	var slab := HouseLayout.SLAB
 	var holes := layout.holes(room, size)
 	# The floor, with its holes; the ceiling under the floor above, with that floor's holes.
-	_slab(batch, body, holes, -slab, 0.0, Color(0.52, 0.50, 0.47), P.PANEL, true)
+	# Waterpark slabs are grimier concrete (CR12).
+	_slab(batch, body, holes, -slab, 0.0, Color(0.32, 0.31, 0.29) if waterpark else Color(0.52, 0.50, 0.47), P.PANEL, true)
 	if room.z < HouseLayout.FLOORS - 1:
 		var above := layout.holes(room + Vector3i(0, 0, 1), size)
-		_slab(batch, null, above, h - slab - 0.04, h - slab, Color(0.66, 0.65, 0.61), P.PANEL, false)
+		_slab(batch, null, above, h - slab - 0.04, h - slab, Color(0.38, 0.37, 0.35) if waterpark else Color(0.66, 0.65, 0.61), P.PANEL, false)
 	else:
-		batch.box(Vector3(r / 2, h + 0.1, r / 2), Vector3(r, 0.2, r), Color(0.66, 0.65, 0.61), P.PANEL)
+		batch.box(Vector3(r / 2, h + 0.1, r / 2), Vector3(r, 0.2, r), Color(0.38, 0.37, 0.35) if waterpark else Color(0.66, 0.65, 0.61), P.PANEL)
 		_collide(body, Vector3(r / 2, h + 0.1, r / 2), Vector3(r, 0.2, r))
 	_balls_surface(node, room, holes)
 	for x: float in [0.0, r]:
@@ -262,14 +297,18 @@ func _build_room(room: Vector3i) -> Node3D:
 			var link: Dictionary = layout.link_rooms.get(room, {})
 			var busy: bool = not link.is_empty() and link.wall == wall
 			if rng.randf() < 0.5 and not busy and not (room == layout.exit_room and wall == HouseLayout.NORTH):
-				_hang_sign(node, wall, SIGNS[rng.randi_range(0, SIGNS.size() - 1)], room)
+				var signs := WATERPARK_SIGNS if waterpark else SIGNS
+				_hang_sign(node, wall, signs[rng.randi_range(0, signs.size() - 1)], room)
 
 	for piece: Dictionary in layout.furniture[room]:
 		var local: Vector3 = piece.pos - HouseLayout.room_origin(room)
 		_collide_piece(body, piece, local)
 		if piece.kind != &"hideout":
+			# Waterpark tube slides carry their accent (blue / yellow / orange) from the theme (BR7).
+			var accent: Color = look.get("slide", look.tint)
+			var slide: bool = waterpark and piece.kind == &"tube"
 			batch.at = Transform3D(Basis(Vector3.UP, piece.yaw), local)
-			FurnitureModels.add(batch, piece.kind, look.tint, look.other)
+			FurnitureModels.add(batch, piece.kind, accent if slide else look.tint, accent.darkened(0.35) if slide else look.other)
 			batch.at = Transform3D.IDENTITY
 
 	var gap := layout.gap_in(room, size)
@@ -295,15 +334,18 @@ func _build_room(room: Vector3i) -> Node3D:
 			_build_vent(batch, body, vent, room)
 
 	_hang_webs(node, room, web_rng)
-	var clutter_rng := HouseLayout.stream(layout.seed_value, "clutter/" + label)
-	var clutter_pieces: Array = layout.furniture[room].duplicate()
-	for hole in holes:
-		clutter_pieces.append({"pos": HouseLayout.room_origin(room) + Vector3(hole.get_center().x, 0, hole.get_center().y), "size": Vector3(hole.size.x + 0.6, 0.1, hole.size.y + 0.6)})
-	Clutter.scatter(batch, clutter_rng, clutter_pieces, node.position, HouseLayout.BALLS - 0.03)
+	# Clutter sits at ball height; waterpark debris furniture covers the grime instead (CR12).
+	if not waterpark:
+		var clutter_rng := HouseLayout.stream(layout.seed_value, "clutter/" + label)
+		var clutter_pieces: Array = layout.furniture[room].duplicate()
+		for hole in holes:
+			clutter_pieces.append({"pos": HouseLayout.room_origin(room) + Vector3(hole.get_center().x, 0, hole.get_center().y), "size": Vector3(hole.size.x + 0.6, 0.1, hole.size.y + 0.6)})
+		Clutter.scatter(batch, clutter_rng, clutter_pieces, node.position, HouseLayout.BALLS - 0.03)
 
-	var lit := rng.randf() > 0.12
+	# Waterpark nights are dimmer and moodier: fewer lights work, and they burn lower (W5).
+	var lit := rng.randf() > (0.45 if waterpark else 0.12)
 	var across := rng.randf() < 0.5
-	var tube_glow := 2.6 if lit else 0.12
+	var tube_glow := (0.9 if waterpark else 2.6) if lit else 0.12
 	var ceiling := h - (slab + 0.04 if room.z < HouseLayout.FLOORS - 1 else 0.0)
 	# Housing joins the room batch; the glowing tubes join theirs, so the whole
 	# ceiling flickers at once and nothing can drop out behind a moving lamp.
@@ -318,13 +360,13 @@ func _build_room(room: Vector3i) -> Node3D:
 	lamp.position = Vector3(r / 2, ceiling - 0.12, r / 2)
 	lamp.rotation.x = -PI / 2
 	lamp.light_color = look.lamp
-	lamp.light_energy = (rng.randf_range(7.5, 9.5) if lit else 1.0)
+	lamp.light_energy = (rng.randf_range(2.0, 3.5) if waterpark else rng.randf_range(7.5, 9.5)) if lit else 1.0
 	lamp.light_cull_mask = light_layer(room) | MOVING_LAYER
 	lamp.shadow_bias = 0.15
 	lamp.shadow_normal_bias = 2.5
 	# Shafts of light hanging under each strip, and plenty of bounce.
-	lamp.light_volumetric_fog_energy = 0.9
-	lamp.light_indirect_energy = 1.25
+	lamp.light_volumetric_fog_energy = 0.4 if waterpark else 0.9
+	lamp.light_indirect_energy = 0.6 if waterpark else 1.25
 	# A wide blur is a wide penumbra to compute; 0.8 reads the same under fog.
 	lamp.shadow_blur = 0.8
 	lamp.set_meta(&"energy", lamp.light_energy)
@@ -745,11 +787,13 @@ func _rail_cuts(wall: int, room: Vector3i) -> Array[Vector2]:
 func _build_beyond() -> void:
 	var h := HouseLayout.HEIGHT
 	var floors := HouseLayout.FLOORS
+	# Waterpark beyond: dark steel pillars, dim panels, black water and blackness (CR12).
+	var waterpark := layout.kind == HouseLayout.WATERPARK
 	var pillar := MeshBatch.new()
-	pillar.box(Vector3(0, h * floors / 2.0, 0), Vector3(0.36, h * floors, 0.36), Color(0.62, 0.58, 0.48), P.VINYL)
+	pillar.box(Vector3(0, h * floors / 2.0, 0), Vector3(0.36, h * floors, 0.36), Color(0.24, 0.25, 0.27) if waterpark else Color(0.62, 0.58, 0.48), P.METAL if waterpark else P.VINYL)
 	var panel := MeshBatch.new()
 	for level in floors:
-		_light_panel(panel, Vector3(0, h * (level + 1), 0), true, Color(1.0, 0.95, 0.84), 1.5)
+		_light_panel(panel, Vector3(0, h * (level + 1), 0), true, Color(0.5, 0.58, 0.66) if waterpark else Color(1.0, 0.95, 0.84), 0.5 if waterpark else 1.5)
 	var pillars: Array[Vector3] = []
 	var panels: Array[Vector3] = []
 	var r := HouseLayout.ROOM
@@ -789,7 +833,7 @@ func _build_beyond() -> void:
 	shell.size = Vector3(span, h * floors + 30.0, span)
 	var haze := StandardMaterial3D.new()
 	haze.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	haze.albedo_color = Color(0.21, 0.22, 0.22)
+	haze.albedo_color = Color(0.06, 0.07, 0.08) if waterpark else Color(0.21, 0.22, 0.22)
 	shell.material = haze
 	var horizon := MeshInstance3D.new()
 	horizon.mesh = shell
@@ -798,7 +842,7 @@ func _build_beyond() -> void:
 	horizon.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	add_child(horizon)
 	var roof := MeshBatch.new()
-	roof.box(Vector3(size * r / 2, h * floors + 0.35, size * r / 2), Vector3(span, 0.2, span), Color(0.60, 0.59, 0.55), P.PANEL)
+	roof.box(Vector3(size * r / 2, h * floors + 0.35, size * r / 2), Vector3(span, 0.2, span), Color(0.22, 0.22, 0.23) if waterpark else Color(0.60, 0.59, 0.55), P.PANEL)
 	var mesh := roof.commit()
 	mesh.layers = ALL_LAYERS
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

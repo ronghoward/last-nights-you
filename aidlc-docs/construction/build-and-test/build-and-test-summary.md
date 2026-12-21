@@ -62,3 +62,13 @@ Release v2.2.0: merge `cr6-floors-coop` to `main`, tag, and publish the GitHub r
 | coop_smoke (two processes) | both exit 0: join -> both Ready -> night as HOST/GUEST -> shared keys -> door -> catch -> wake next to host -> leave |
 | Autopilot seed=35 nights=1 | WON, night 1 escaped in 1:03 |
 | Exports | not rebuilt (no release requested) |
+
+## CR12 - waterpark (2026-12-21)
+| Check | Result |
+|---|---|
+| Import | Clean, 0 script errors (one fix during verification: explicit `bool` on the slide-accent flag) |
+| GUT suite | All tests passed, 1913 asserts; `test_waterpark.gd` 8/8 (PBT-03) |
+| Ball-pit regression (BR3) | Existing tests unmodified and green |
+| Autopilot seed=3 from=2 nights=1 | WON - night 2 (waterpark) escaped in 1:28, 3 keys, 0 falls, 0 climbs, 1 vent, 23 rooms built, exit 0 |
+| Night-jump tool | `tools/night_jump.tscn` created: boots night N (default 2) with a human player; prints the map kind |
+| Exports | not rebuilt (no release requested; release awaits the user's explicit word) |

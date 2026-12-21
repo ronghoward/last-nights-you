@@ -1028,3 +1028,146 @@
 **Context**: CR10 release.
 
 ---
+
+## CR11 - Requirements Analysis (new change request)
+**Timestamp**: 2026-12-20T16:59:28Z
+**User Input**: "The monster is all jerky when he moves lets fix it so he moves organically throughout the map"
+**AI Response**: Measured the movement in three houses, then asked one question in chat (process). Answer: "Auto-approve (Recommended)". Wrote `inception/requirements/change-request-11.md` (O1-O9) and `construction/plans/organic-movement-code-generation-plan.md`. Workflow plan: monster, single unit; User Stories, Application Design, Units, Functional/NFR/Infra design skipped; Code Generation and Build and Test execute. Auto-approved; merging, pushing and releasing still need the user's word.
+**Context**: CR11 INCEPTION - Requirements Analysis + Workflow Planning, auto-approved. Branch `cr11-organic-movement`.
+
+---
+
+## CR11 - Code Generation + Build and Test (auto-approved)
+**Timestamp**: 2026-12-20T17:17:58Z
+**User Input**: (none; auto-approve chosen for CR11)
+**AI Response**: Plan `construction/plans/organic-movement-code-generation-plan.md` executed, steps 1-8 checked. Verification: GUT 179/179 (2020 asserts); coop_smoke both exit 0; autopilot seed=35 one night WON; before/after measurements and film in the plan. Property-based testing: straightened routes stay walkable and keep their ends (PBT-03 compliant). Not verified: a person playing it, two computers, Windows, exports. Nothing committed, merged, pushed or released.
+**Context**: CR11 CONSTRUCTION - Code Generation and Build and Test complete.
+
+---
+
+## New change request - intake
+**Timestamp**: 2026-12-21T07:40:17Z
+**User Input**: "Are you working"
+**AI Response**: Reported current state: nothing running in background; CR11 built and verified on `cr11-organic-movement` but not committed, awaiting playtest; CR3 in progress (animations and multiplayer architecture next). Asked whether to playtest/commit CR11, continue CR3, or something else.
+
+---
+
+## New change request - intake
+**Timestamp**: 2026-12-21T07:41:00Z
+**User Input**: "i dont want any of that i want to make a new change"
+**AI Response**: User declines the CR11 commit/release and CR3 continuation for now and wants a new change request. Asked the user to describe the new change so Requirements Analysis can begin. CR11 work stays uncommitted on its branch; new change will get its own branch and requirements doc once described.
+**Context**: New CR intake (CR12 candidate). Awaiting the user's description of the change.
+
+---
+
+## CR12 - Requirements Analysis (new change request)
+**Timestamp**: 2026-12-21T07:43:10Z
+**User Input**: "i want to make it so, that each time its a new map, so first door ballpit, second abandond waterpark, third a haunted mansion etc..."
+**AI Response**: Read the current architecture (HouseLayout, HouseBuilder, Night, NightPlan, RunState, days) to ground the request: the game is one ball-pit/soft-play house that grows each night over a bottomless pit; keys -> Waking Door -> escape; the Tall One hunts; co-op host-authoritative. The request is to make each night a different map/place (night 1 ball pit, night 2 abandoned water park, night 3 haunted mansion, etc.). Asked clarifying scope questions (map-to-night mapping, build scope now, what changes per map) before writing the requirements doc.
+**Context**: CR12 INCEPTION - Requirements Analysis, intake. Branch to be created once scope is confirmed.
+
+---
+
+## CR12 - scope revision and process answers
+**Timestamp**: 2026-12-21T07:50:00Z
+**User Input**: "actually i only want one map,[Image #1] i want the waterpark to look something like this" (reference image: an abandoned indoor waterpark with giant spiral tube slides); clarifying answers: process "Auto-approve (Recommended)", CR11 handling "Commit it for safekeeping", map scope "Keep ball-pit, add waterpark".
+**AI Response**: Scope settled: keep the ball-pit house and add ONE new map — the abandoned waterpark — built to match the reference image (giant spiral tube slides in blue/yellow/orange winding through a dark industrial interior with metal scaffolding, rusty stair platforms, cobwebs and grime, dim flashlight lighting). The haunted mansion and the earlier "3 maps" idea are dropped. Process is auto-approve; merging, pushing and releasing still need the user's word. CR11 (organic movement) is committed for safekeeping on its own branch before CR12 starts on a clean branch.
+**Context**: CR12 INCEPTION - Requirements Analysis, scope confirmed.
+
+---
+
+## CR11 - committed for safekeeping
+**Timestamp**: 2026-12-21T07:57:00Z
+**User Input**: (none; the user chose "Commit it for safekeeping" earlier)
+**AI Response**: Committed CR11 (organic movement) to `cr11-organic-movement` as 3f3b508 "CR11: organic monster movement" (11 files, +700/-46): the movement code, nav graph, co-op interpolator, the new movement test and the CR11 docs. Left out: claude-qwen4.sh, claude-qwen4-omlx.sh, kill-ollama.sh (never commit) and the cumulative audit/state docs (they carry across branches as the running record). No merge, push or release.
+**Context**: CR11 safekeeping commit on `cr11-organic-movement`.
+
+---
+
+## CR12 - branch created and requirements written
+**Timestamp**: 2026-12-21T08:00:22Z
+**User Input**: (none; auto-approve)
+**AI Response**: Created `cr12-waterpark` from `main`. Wrote `inception/requirements/change-request-12.md` (W1-W9): keep the ball-pit, add the waterpark as one new map matching the reference image; map chosen by night (odd = ball-pit, even = waterpark); the waterpark reuses the room grid, navigation, monster, co-op, keys and the waking door; its own dark-water void; playable end to end. Auto-approved. Next: Workflow Planning.
+**Context**: CR12 INCEPTION - Requirements Analysis complete, auto-approved. Branch `cr12-waterpark`.
+
+---
+
+## CR12 - user asks about testing the new map
+**Timestamp**: 2026-12-21T08:25:00Z
+**User Input**: "can i test the new map"
+**AI Response**: The waterpark is not built yet - there is nothing to test. Continuing the CR12 build under auto-approve (Workflow Planning -> Application Design -> Functional Design -> Code Generation -> Build and Test). Test path once built: night 2 of a new week is the waterpark (odd = ball-pit, even = waterpark), plus a direct night-jump tool will be added so night 2 can be tested without playing night 1. Merging, pushing and releasing still need the user's word.
+**Context**: CR12 INCEPTION - Workflow Planning starting. Branch `cr12-waterpark`.
+
+---
+
+## CR12 - code analysis of extension points complete
+**Timestamp**: 2026-12-21T08:25:30Z
+**User Input**: (none; background analysis task completed)
+**AI Response**: Background analysis of house_builder.gd, night.gd, the void (player fall/kill, BallPit, PitShaft, BallSpray) and nav_graph.gd is complete. Key findings: map kind decided at night.gd setup() (HouseLayout.generate already takes an unused _night param); LOOKS table consumed at house_builder.gd line 228, night.gd line 163 (hideouts) and line 1208 (_balls_at); void swap points are BallPit/BallSpray/PitShaft bottom/_balls_surface/_build_beyond horizon; the fall-kill path is map-agnostic; NavGraph is map-agnostic. Decision: spiral slides are decorative furniture (no new NavGraph link kind); navigation reuses LADDER/NET/RAMP.
+**Context**: CR12 INCEPTION - analysis feeding Workflow Planning.
+
+---
+
+## CR12 - Workflow Planning complete
+**Timestamp**: 2026-12-21T08:27:00Z
+**User Input**: (none; auto-approved)
+**AI Response**: Created `inception/plans/change-request-12-execution-plan.md`: one unit (waterpark); executes Application Design, Functional Design, Code Generation, Build and Test; skips User Stories (W1-W9 carry the acceptance criteria), Units Generation (one cohesive unit), NFR Requirements/Design (no new NFR categories) and Infrastructure (no servers). Risk medium (shared generation/render path), rollback easy (kind flag). Includes a "How to test the waterpark" section answering the user's question: night 2 of a new week, a new night-jump tool, and autopilot `from=2`. Auto-approved.
+**Context**: CR12 INCEPTION - Workflow Planning complete, auto-approved. Branch `cr12-waterpark`.
+
+---
+
+## CR12 - Application Design complete
+**Timestamp**: 2026-12-21T08:29:00Z
+**User Input**: (none; auto-approved)
+**AI Response**: Created the application design plan and all five artifacts in `inception/application-design/` (components.md, component-methods.md, services.md, component-dependency.md, application-design.md). Design: map kind derived from night inside HouseLayout.generate (single source of truth, co-op parity automatic); WATERPARK_LOOKS behind looks_for(layout) replacing the three direct LOOKS reads; new furniture kinds tube/scaffold/rusty_stairs/debris; dark-water void reusing the ball-sea shader with dark palettes, BallPit/BallSpray skipped on waterpark nights, PitShaft darkened, fall/kill unchanged; slides decorative so NavGraph untouched; tools/night_jump for direct night testing; PBT-03 waterpark validity tests. Auto-approved. Next: CONSTRUCTION - Functional Design (unit: waterpark).
+**Context**: CR12 INCEPTION - Application Design complete, auto-approved. Branch `cr12-waterpark`.
+
+---
+
+## CR12 - Functional Design complete (unit: waterpark)
+**Timestamp**: 2026-12-21T08:31:00Z
+**User Input**: (none; auto-approved)
+**AI Response**: Created `construction/plans/waterpark-functional-design-plan.md` and the three artifacts in `construction/waterpark/functional-design/` (business-logic-model.md, business-rules.md BR1-BR14, domain-entities.md). Rules cover: map selection by night parity, ball-pit preservation (BR3), waterpark furnishing (tube/scaffold/rusty_stairs/debris, no blocking of doors/vents/lips), dark-water void with BallPit/BallSpray skipped and guarded, unchanged fall/kill, keys and door unchanged, co-op parity via the same night number, and PBT-03 validity tests (BR13/BR14). Auto-approved. Next: Code Generation.
+**Context**: CR12 CONSTRUCTION - Functional Design complete, auto-approved. Branch `cr12-waterpark`.
+
+---
+
+## CR12 - Code Generation plan approved
+**Timestamp**: 2026-12-21T08:33:00Z
+**User Input**: (none; auto-approved)
+**AI Response**: Created `construction/plans/waterpark-code-generation-plan.md` (10 steps): HouseLayout kind+furnish, FurnitureModels new kinds, HouseBuilder look/slides/void, PitShaft dark bottom, Night conditional world+text, Player splash guard, tools/night_jump, PBT-03 tests, verification (import, GUT, autopilot from=2), code summary. Traceability W1-W9 + PBT-03 mapped to steps. Auto-approved; generation starting at Step 1.
+**Context**: CR12 CONSTRUCTION - Code Generation Part 1 (Planning) complete, auto-approved. Branch `cr12-waterpark`.
+
+---
+
+## CR12 - Code Generation Step 3 complete (HouseBuilder)
+**Timestamp**: 2026-12-21T08:41:00Z
+**User Input**: (none; auto-approved)
+**AI Response**: Applied 13 edits to `src/house/house_builder.gd`: added WATER/WATERPARK_LOOKS/WATERPARK_SIGNS/looks_for(); kind-aware palette() (dark-water texture); _build_room waterpark branch (grimy slabs, waterpark signs, tube-slide accent colours from theme, clutter scatter skipped); dimmer lighting (lit threshold 0.45, energy 2.0-3.5, tube glow 0.9, fog/indirect lowered); _build_beyond darkened (steel pillars, dim panels, black haze, dark roof). Deviations recorded in plan: no new _collide_piece arms needed (default box matches grid validation); _balls_surface unchanged (palette-driven). Step 3 checkboxes marked [x]. Next: Step 4 PitShaft.
+**Context**: CR12 CONSTRUCTION - Code Generation Step 3 (HouseBuilder waterpark look/slides/void) complete. Branch `cr12-waterpark`.
+
+---
+
+## CR12 - Code Generation Steps 4-6 complete (PitShaft, Night, Player)
+**Timestamp**: 2026-12-21T08:49:00Z
+**User Input**: (none; auto-approved)
+**AI Response**: Step 4: `src/house/pit_shaft.gd` bottom plane darkened to dark water on waterpark nights (walls/pillars unchanged, BR10). Step 5: `src/night/night.gd` - added `waterpark` field set in setup(); BallPit/BallSpray skipped and pit.set_holes/follow guarded on waterpark nights (BR8); hideout setup and _balls_at switched to HouseBuilder.looks_for(layout); new WATERPARK_OPENINGS const + night-parity opening selection; waterpark death text ("You fell into the dark water") and gap hint; DreamMap room tone switched to looks_for (fourth LOOKS read found). coop_spawns unchanged (BR12). Step 6: no change needed - player.gd:558 already guards night.spray. Checkboxes marked [x]. Next: Step 7 tools/night_jump.
+**Context**: CR12 CONSTRUCTION - Code Generation Steps 4-6 complete. Branch `cr12-waterpark`.
+
+---
+
+## CR12 - Code Generation Steps 7-10 complete + verification
+**Timestamp**: 2026-12-21T09:03:00Z
+**User Input**: (none; auto-approved)
+**AI Response**: Step 7: created `tools/night_jump.gd` + `tools/night_jump.tscn` (boots night N, default 2, with a human player; mirrors autopilot from=N; prints the map kind). Step 8: created `tests/house/test_waterpark.gd` (8 PBT-03 property tests: kind parity, connectivity, exit/key/hideout reachability, plan keys, furniture clearance, piece kinds, odd-night regression, hideouts). Step 9 verification: import clean after one fix (explicit bool on the slide-accent flag - Variant inference error at house_builder.gd:309); full GUT suite "All tests passed!" with 1913 asserts (existing tests unmodified, BR3); waterpark suite 8/8; autopilot smoke `seed=3 from=2 nights=1` WON - "night 2 escaped in 1:28, 3 keys, 0 falls, 0 climbs, 1 vents, 23 rooms built", exit 0. Step 10: wrote `construction/waterpark/code/code-summary.md` (modified vs created, 7 deviations, verification results, test path). Checkboxes marked [x]. Next: Build and Test stage.
+**Context**: CR12 CONSTRUCTION - Code Generation (unit: waterpark) complete, auto-approved. Branch `cr12-waterpark`.
+
+---
+
+## CR12 - Build and Test complete
+**Timestamp**: 2026-12-21T09:08:00Z
+**User Input**: (none; auto-approved)
+**AI Response**: Build and Test stage (adaptive depth): appended a CR12 section to `construction/build-and-test/build-and-test-summary.md` (import clean; GUT all passed 1913 asserts, waterpark 8/8; autopilot from=2 WON; night-jump tool; exports not rebuilt - no release requested). Updated `aidlc-state.md` (Current Stage, CR12 row COMPLETE, Current Status bullet, night-jump handy tool). Committing on `cr12-waterpark`, excluding never-commit files (`claude-qwen4.sh`, `kill-ollama.sh`, `claude-qwen4-omlx.sh`) and the stray `tests/shell/test_input_flow.gd.bak`. Merge/push/release await the user's explicit word.
+**Context**: CR12 CONSTRUCTION - Build and Test complete, auto-approved. Branch `cr12-waterpark`.
+
+---

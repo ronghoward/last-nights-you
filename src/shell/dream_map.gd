@@ -30,7 +30,7 @@ func _draw() -> void:
 		var cell := Vector2(room.x, room.y)
 		var rect := Rect2(corner + cell * ROOM_PIXELS, Vector2.ONE * ROOM_PIXELS).grow(-3)
 		var theme_name: StringName = night.layout.themes[room]
-		var tone: Color = HouseBuilder.LOOKS[theme_name].balls[0].lerp(Color(0.5, 0.5, 0.5), 0.25)
+		var tone: Color = HouseBuilder.looks_for(night.layout)[theme_name].balls[0].lerp(Color(0.5, 0.5, 0.5), 0.25)
 		draw_rect(rect, tone.darkened(0.45))
 		draw_rect(rect, tone.lightened(0.15), false, 2.0)
 		for next in night.layout.neighbours(room, night.plan.size):
