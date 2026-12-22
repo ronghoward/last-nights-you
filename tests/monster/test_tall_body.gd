@@ -58,6 +58,10 @@ func test_the_hollows_planted_feet_do_not_slide() -> void:
 	_feet_stay_planted(&"hollow")
 
 
+func test_the_screamers_planted_feet_do_not_slide() -> void:
+	_feet_stay_planted(&"screamer")
+
+
 func _feet_stay_planted(kind: StringName) -> void:
 	for gait: Array in [[&"stand", 1.6, 0.01], [&"stalk", 1.2, 0.01], [&"run", 4.4, 0.02]]:
 		var body := _body(kind)
@@ -161,6 +165,30 @@ func test_each_map_has_its_own_monster() -> void:
 	for night in range(1, 8):
 		var want := &"hollow" if night % 2 == 0 else &"grinner"
 		assert_eq(TallBody.model_for_map(HouseLayout.map_kind(night)), want, "night %d" % night)
+
+
+func test_every_third_night_is_the_screamers() -> void:
+	var want: Array[StringName] = [&"grinner", &"hollow", &"screamer", &"hollow", &"grinner", &"screamer", &"grinner"]
+	for night in range(1, 8):
+		assert_eq(TallBody.model_for_night(night), want[night - 1], "night %d" % night)
+	assert_eq(HouseLayout.generate(5, 6).night, 6, "the layout remembers its night, so the guest picks the same monster")
+
+
+func test_the_screamer_is_built_from_its_own_skeleton() -> void:
+	var screamer := _body(&"screamer")
+	var hollow := _body(&"hollow")
+	assert_eq(screamer._fingers.size(), 2 * 5 * 3, "five fingers a hand, three joints each")
+	assert_eq(screamer._toes, 4)
+	assert_true(screamer._bone.has(&"jaw"), "its scream opens a jaw")
+	assert_lt(screamer._arm.x + screamer._arm.y, hollow._arm.x + hollow._arm.y, "a man's arms, not the Hollow's")
+	assert_eq(screamer.display_name(), "The Screamer")
+	for i in 60:
+		screamer.animate(TICK)
+	assert_between(screamer.head_position().y, 1.9, 2.7)
+
+
+func test_the_screamer_has_a_scream() -> void:
+	assert_true(Synth.all().has(&"wail"))
 
 
 func test_the_hollow_is_built_from_its_own_skeleton() -> void:

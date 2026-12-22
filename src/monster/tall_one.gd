@@ -37,6 +37,8 @@ const ACT_EVERY := Vector2(8.0, 17.0)
 ## Riding a waterpark slide (CR14 M1-M4): how fast, how close it must be in
 ## the tube to take you, and how far below the tube's centre its feet are.
 const RIDE := 7.5
+## How long the Screamer's scream holds its jaw open (CR16), the length of the wail.
+const WAIL_FOR := 2.4
 const SLIDE_REACH := 1.6
 const RIDE_LOW := 0.6
 
@@ -80,6 +82,8 @@ var _step_sound := 0.0
 var _scrape_sound := 0.0
 var _breath: AudioStreamPlayer3D
 var _crack_at := -1.0
+## The Screamer's jaw hangs wide until then (CR16).
+var _wail_until := -1.0
 ## Player ids it saw this tick, for NightStats unseen-near time.
 var _seen_ids: Dictionary = {}
 ## Idle acts are for show, so they draw from their own dice and leave the
@@ -106,8 +110,9 @@ func setup(new_nav: NavGraph, new_layout: HouseLayout, new_memory: HabitMemory, 
 	brain.gentle = gentle
 	_rng.seed = seed_value
 	_show.seed = seed_value + 1
-	# The waterpark has its own monster; host and guest both pick it by night (CR13 H3, H6).
-	body.use_model(TallBody.model_for_map(layout.kind))
+	# Each map has its own monster, and the Screamer takes every third night;
+	# host and guest both pick it by night (CR13 H3, H6, CR16).
+	body.use_model(TallBody.model_for_night(layout.night))
 	body.beat.connect(_on_beat)
 	add_child(body)
 	visible = false
@@ -416,7 +421,12 @@ func _on_state(before: MonsterBrain.State) -> void:
 	if brain.state == MonsterBrain.State.FROZEN:
 		Sound.play_at(&"wake", head_position(), -4.0)
 	elif brain.state == MonsterBrain.State.CHASE and before != MonsterBrain.State.CUT_OFF:
-		Sound.play_at(&"caught", head_position(), -6.0)
+		if body.kind == &"screamer":
+			# It screams when it finds you: loud, long, and the whole house hears it.
+			Sound.play_at(&"wail", head_position(), 0.0)
+			_wail_until = time + WAIL_FOR
+		else:
+			Sound.play_at(&"caught", head_position(), -6.0)
 	# Sharp moves crack the joints: the start of a chase, a spring from an ambush.
 	if brain.state == MonsterBrain.State.CHASE and before in [MonsterBrain.State.STALK, MonsterBrain.State.AMBUSH, MonsterBrain.State.SEARCH]:
 		_crack_at = time + _rng.randf_range(0.05, 0.25)
@@ -871,6 +881,8 @@ func _animate(_delta: float) -> void:
 	elif _on_link():
 		stance = &"climb"
 		mouth = 0.1
+	if time < _wail_until:
+		mouth = 1.0
 	body.stance = stance
 	body.mouth = mouth
 	# Riding, its feet are down in the tube, below the path it follows.

@@ -70,6 +70,28 @@ For a quick draft, set `HOLLOW_QUICK=1` (coarser sculpt, small textures); `HOLLO
 
 See it in the game: `godot --path . res://tools/closeup.tscn -- model=hollow` (add `night=monster` or `night=scare` to see it on a waterpark night or catching you).
 
+## The Screamer (change request 16)
+![The Screamer's face](screamer-3d/preview-head-front.png)
+
+The third monster. Every third night (3 and 6) it hunts instead of the map's own monster. Our own creature from a reference image used as a mood guide: a starved, upright thing about 2.6 m tall with a long pale face covered in vertical smears, two black sockets that drag down the cheeks, a hole for a nose and a mouth stuck open in a scream. Lank wet black hair lies close to the skull, swept back from a bare brow. A man's arms with five bony fingers, four long gripping toes.
+
+| File | What it is |
+|---|---|
+| `screamer-3d/build_screamer.py` | The script that generates everything (same pipeline as `build_hollow.py`) |
+| `screamer-3d/screamer.blend` | Blender 5.3 file: mesh, hair, nails and skeleton |
+| `screamer-3d/screamer.glb` | Export for Godot; the game loads its own copy, `src/monster/model/screamer.glb` |
+| `screamer-3d/preview-*.png` | Renders: front/side/back, head front/three-quarter/side, scream, hand, feet, posed |
+
+About 85,400 triangles (52,000 skin, 32,000 hair) and 59 bones with the Hollow's names. Skin: two baked 4096 x 4096 textures; hair and nails use vertex colours. The build takes about 25 seconds.
+
+Rebuild, then copy `screamer.glb` to `src/monster/model/`:
+```bash
+blender --background --factory-startup --python build_screamer.py -- <output folder>
+```
+`SCREAMER_QUICK=1` makes a fast draft; `SCREAMER_SHOTS=front,head-front` renders only the named previews.
+
+See it in the game: `godot --path . res://tools/closeup.tscn -- model=screamer` (add `night=scare` to be caught by it).
+
 ## The dreamer (change request 15)
 ![The dreamer](character-3d/preview-34.png)
 

@@ -4,7 +4,7 @@ extends Node
 ## godot --path . res://tools/closeup.tscn
 ## For a still picture: -- out=/some/file.jpg [stance=stand] [view=front|side|face|back] [mouth=0.5] [light=work]
 ## A vent instead, from outside its grate or crawling inside: -- out=/some/file.jpg vent=out|in
-## The waterpark's monster instead of the grinner: model=hollow (also with night=monster|scare).
+## The waterpark's monster instead of the grinner: model=hollow, or the Screamer: model=screamer (also with night=monster|scare).
 
 const HELP := "Drag: orbit   Wheel: zoom   1 stand  2 listen  3 stalk  4 run  5 jumpscare  6 climb  7 drop  8 duck  9 check\nActs: Z sniff  X peek  C twitch  V stretch  B scratch\nM mouth   F flashlight   L work light   W walk   H head close-up   Esc quit"
 
@@ -232,8 +232,8 @@ func _walk_partner(delta: float) -> void:
 func _show_monster() -> void:
 	vent_night = Night.new()
 	var run := RunState.begin(11, false)
-	# Waterpark nights (even) bring the Hollow.
-	run.night = 2 if model == &"hollow" else run.night
+	# Waterpark nights (even) bring the Hollow, every third night the Screamer.
+	run.night = 2 if model == &"hollow" else (3 if model == &"screamer" else run.night)
 	vent_night.setup(run)
 	add_child(vent_night)
 	var player := vent_night.player

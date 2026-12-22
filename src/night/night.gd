@@ -682,6 +682,9 @@ func _update_monster_remote(delta: float) -> void:
 			MonsterBrain.State.INVESTIGATE:
 				_say(&"heard", {"room": layout.themes.get(HouseLayout.room_at(tall.position), &"dark"), "floor": HouseLayout.level_at(tall.position.y) + 1})
 			MonsterBrain.State.CHASE, MonsterBrain.State.STALK:
+				# The Screamer's scream comes from the host's state change too (CR16).
+				if state_now == MonsterBrain.State.CHASE and _was_state != MonsterBrain.State.CUT_OFF and tall.body.kind == &"screamer":
+					Sound.play_at(&"wail", tall.head_position(), 0.0)
 				_say(&"seen", {})
 			MonsterBrain.State.SEARCH:
 				if _was_state in [MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF]:

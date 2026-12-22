@@ -59,6 +59,7 @@ static func all() -> Dictionary[StringName, AudioStreamWAV]:
 	made[&"monster_breath"] = _wav(_monster_breath(rng), true)
 	made[&"joint_crack"] = _wav(_joint_crack(rng))
 	made[&"roar"] = _wav(_roar(rng))
+	made[&"wail"] = _wav(_wail(rng))
 	made[&"sniff"] = _wav(_sniff(rng))
 	made[&"slide_rush"] = _wav(_slide_rush(rng), true)
 	made[&"splash"] = _wav(_splash(rng))
@@ -534,6 +535,32 @@ static func _roar(rng: RandomNumberGenerator) -> PackedFloat32Array:
 		var throat := sin(growl + 1.9 * sin(growl * 0.5)) * 0.6 + sin(growl * 2.0 + 1.2 * sin(growl)) * 0.35
 		var scream := sin(tear + 2.2 * sin(growl * 2.0)) * 0.3 * minf(1.0, t * 3.0)
 		out[i] = clampf((throat + scream * flutter + air * 0.75 * flutter + chest * 1.5) * swell * 1.35, -0.98, 0.98)
+	return out
+
+
+## The Screamer's scream (CR16): a long, high, human wail that climbs, cracks
+## and wavers down, hoarse air through it and a low throat underneath.
+static func _wail(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var out := _buffer(2.4)
+	var k_air := _k(0.6)
+	var phase := 0.0
+	var throat := 0.0
+	var air := 0.0
+	var jitter := 0.0
+	for i in out.size():
+		var t := float(i) / RATE
+		var whole := float(i) / out.size()
+		jitter += (rng.randf_range(-1.0, 1.0) - jitter) * 0.002
+		var pitch := 610.0 + 520.0 * minf(1.0, t * 3.2) - 420.0 * whole * whole + 38.0 * sin(TAU * 6.3 * t) + 90.0 * jitter
+		# The voice cracks up half an octave for a moment, a third of the way in.
+		pitch *= 1.0 + 0.5 * smoothstep_f(0.3, 0.34, whole) * (1.0 - smoothstep_f(0.42, 0.5, whole))
+		phase += TAU * pitch / RATE
+		throat += TAU * pitch * 0.25 / RATE
+		air += (rng.randf_range(-1.0, 1.0) * NOISE - air) * k_air
+		# An open "aah": strong low harmonics and a bright edge.
+		var voice := sin(phase) * 0.5 + sin(phase * 2.0) * 0.32 + sin(phase * 3.0) * 0.22 + sin(phase * 4.0 + 0.6) * 0.12 + sin(phase * 6.0) * 0.06
+		var swell := minf(1.0, t * 10.0) * pow(1.0 - whole, 0.6)
+		out[i] = clampf((voice * (0.8 + 0.2 * sin(throat)) + air * (0.5 + 0.4 * whole) + sin(throat) * 0.18) * swell, -0.98, 0.98)
 	return out
 
 

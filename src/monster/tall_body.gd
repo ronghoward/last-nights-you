@@ -4,7 +4,9 @@ extends Node3D
 ## layout: the grinner (model/monster.glb: three metres of grey skin over bone,
 ## hollow eyes and a grin that never closes) on ball-pit nights, and the Hollow
 ## (model/hollow.glb: eyeless and stooping, a long gape, arms to its shins) on
-## waterpark nights (CR13).
+## waterpark nights (CR13), and the Screamer (model/screamer.glb: a pale smeared
+## face, black sockets and a mouth stuck open in a scream, lank black hair) on
+## every third night, whichever map it is (CR16).
 ## Feet, and hands when they carry weight, are planted in the world: they stay
 ## where they land and lift to step, so it never slides. Spine, head, arms and
 ## the idle acts are layered on top. Faces +Z. Its owner sets `stance`, `mouth`
@@ -21,7 +23,11 @@ const MODELS := {
 		"head": Vector3(0, 2.72, 0.1), "tint": Color(0.6, 0.59, 0.575), "name": "The Tall One"},
 	&"hollow": {"path": "res://src/monster/model/hollow.glb", "ball": Vector3(0.18, 0.052, 0.105),
 		"head": Vector3(0, 2.42, 0.17), "tint": Color(0.82, 0.81, 0.79), "name": "The Hollow"},
+	&"screamer": {"path": "res://src/monster/model/screamer.glb", "ball": Vector3(0.16, 0.05, 0.095),
+		"head": Vector3(0, 2.47, 0.08), "tint": Color(0.86, 0.86, 0.86), "name": "The Screamer"},
 }
+## The Screamer takes every night divisible by this: night 3 in the ball pit, night 6 in the waterpark.
+const SCREAMER_EVERY := 3
 ## The stance table below was made for the grinner: its hip height and arm length.
 const HIP_BASE := 1.62
 const ARM_BASE := 1.042
@@ -163,6 +169,14 @@ static func model_for_map(map_kind: StringName) -> StringName:
 	return &"hollow" if map_kind == HouseLayout.WATERPARK else &"grinner"
 
 
+## The monster for a night (CR16): the Screamer every third night, else the map's own.
+## Host and guest both build the layout from the night number, so they agree.
+static func model_for_night(night: int) -> StringName:
+	if night % SCREAMER_EVERY == 0:
+		return &"screamer"
+	return model_for_map(HouseLayout.map_kind(night))
+
+
 ## Swaps the body for another of MODELS. Stance, act and mouth carry over.
 func use_model(id: StringName) -> void:
 	if id == kind or not MODELS.has(id):
@@ -249,6 +263,10 @@ func _dress(mesh: MeshInstance3D) -> void:
 	else:
 		material.vertex_color_use_as_albedo = true
 		material.albedo_color = Color(0.74, 0.69, 0.58) if String(mesh.name).begins_with("Teeth") else Color.WHITE
+		if String(mesh.name).begins_with("Hair"):
+			# Thin strands catch the light edge-on: keep the Screamer's hair matte and black.
+			material.roughness = 1.0
+			material.metallic_specular = 0.05
 
 
 func _set_detail() -> void:

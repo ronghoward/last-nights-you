@@ -1267,3 +1267,27 @@
 **Context**: OPERATIONS - release v2.9.0 (user instruction).
 
 ---
+
+## Change Request 16 - Request
+**Timestamp**: 2026-12-22T12:45:00Z
+**User Input**: "can you make another monster form, [Image #3] in blender"
+**AI Response**: "Asked three questions: role in the game, model shape, approval mode."
+**Context**: CR16 intake. Image: a pale, smeared, streaky face with large dark eye sockets, a dark nose hole and a tall open screaming mouth, dark ragged hair, fading into black.
+
+---
+
+## Change Request 16 - Answers
+**Timestamp**: 2026-12-22T12:47:00Z
+**User Input**: "Third full monster"; "Face on a full body"; "Auto-approve (Recommended)"
+**AI Response**: "CR16: the Screamer, a third Blender monster with the image's face on a gaunt rigged body sharing the grinner/Hollow bone names. It hunts nights 3 and 6 (one ball-pit night, one waterpark night) and wails when a chase starts. Auto-approve: AI answers stage questions with recommended options."
+**Context**: Requirements (minimal), workflow plan: requirements -> code generation -> build and test. Branch cr16-screamer.
+
+---
+
+## Change Request 16 - Build and Test
+**Timestamp**: 2026-12-22T13:10:00Z
+**User Input**: (none - auto-approved)
+**AI Response**: "Screamer built (85,406 triangles, 59 bones). GUT 197/197 (3864 asserts). Autopilot seed=3 from=3 WON (night 3 escaped in 1:37); from=6 WON (night 6 escaped in 1:29 after 2 catches). In-engine stills of the studio view, face and catch checked."
+**Context**: CR16 Build and Test complete; committed on branch cr16-screamer, not merged or released.
+
+---

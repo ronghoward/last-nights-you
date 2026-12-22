@@ -71,7 +71,7 @@ func play(camera: Camera3D, gentle: bool, calm: bool, kind := &"grinner") -> voi
 		body.position.z -= face.z - wanted
 		if not roared and time >= PULLED - 0.06:
 			roared = true
-			Sound.play(&"roar", -13.0 if gentle else 2.0, 1.0)
+			Sound.play(&"wail" if kind == &"screamer" else &"roar", -13.0 if gentle else 2.0, 1.0)
 		if not gentle and not calm:
 			# You are wrenched forward, then the roar shakes everything.
 			var wrench := 0.1 * clampf(1.0 - absf(time - GRABBED) / 0.2, 0.0, 1.0)

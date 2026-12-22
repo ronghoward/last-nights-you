@@ -103,6 +103,8 @@ const BALLPIT := &"ballpit"
 const WATERPARK := &"waterpark"
 
 var seed_value: int
+## The night it was made for (CR16: the Screamer hunts every third night).
+var night := 1
 ## Which map this layout is (CR12), set once in generate().
 var kind: StringName = BALLPIT
 var exit_room: Vector3i
@@ -212,6 +214,7 @@ static func wall_rect(wall: int, a0: float, a1: float, o0: float, o1: float) -> 
 static func generate(seed_in: int, night := 1) -> HouseLayout:
 	var layout := HouseLayout.new()
 	layout.seed_value = seed_in
+	layout.night = night
 	layout.kind = map_kind(night)
 	if layout.kind == WATERPARK:
 		WaterHall.fill(layout)
