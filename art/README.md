@@ -92,6 +92,20 @@ blender --background --factory-startup --python build_screamer.py -- <output fol
 
 See it in the game: `godot --path . res://tools/closeup.tscn -- model=screamer` (add `night=scare` to be caught by it).
 
+## Your hands (change request 18)
+![Your hands](hands-3d/preview-pair.png)
+
+The dreamer's own forearms and hands, as you see them in first person. The right arm is sculpted (forearm, palm, knuckles, tendons, veins, four fingers, thumb, nails) and mirrored for the left. The skin matches the dreamer, with lighter palms. Each hand has a forearm bone, a hand bone and three bones for every finger and the thumb (34 bones in all); the game bends every joint itself (`src/house/fp_arms.gd`).
+
+| File | What it is |
+|---|---|
+| `hands-3d/build_hands.py` | The script that generates everything |
+| `hands-3d/fp_arms.blend` | Blender 5.3 file |
+| `hands-3d/fp_arms.glb` | Export for Godot; the game loads its own copy, `src/house/model/fp_arms.glb` |
+| `hands-3d/preview-*.png` | Renders: back of the hand, palm, both arms, a fist |
+
+About 26,000 triangles a hand and two baked 2048 skin maps. Rebuild with `blender --background --factory-startup --python build_hands.py -- <output folder>` (`HANDS_QUICK=1` for a draft), then copy `fp_arms.glb` to `src/house/model/`.
+
 ## The dreamer (change request 15)
 ![The dreamer](character-3d/preview-34.png)
 

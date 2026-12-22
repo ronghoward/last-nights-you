@@ -1347,3 +1347,43 @@
 **Context**: OPERATIONS - release v2.11.0 (user instruction).
 
 ---
+
+## Playtest
+**Timestamp**: 2026-12-22T14:35:00Z
+**User Input**: "can i test level 3"
+**AI Response**: "Launched night 3 (night_jump night=3 seed=3) from branch cr17-chase; escaping it leads into the chase."
+**Context**: Playtest of CR16/CR17.
+
+---
+
+## Playtest
+**Timestamp**: 2026-12-22T14:38:00Z
+**User Input**: "i wanna test the updae we did"
+**AI Response**: "Launched the chase on its own (chase_pilot play=1)."
+**Context**: Playtest of CR17.
+
+---
+
+## Change Request 18 - Request
+**Timestamp**: 2026-12-22T14:45:00Z
+**User Input**: "make the player more realsitic with hand that you can see"
+**AI Response**: "Asked: how the hands work; approval mode and release order."
+**Context**: CR18 intake.
+
+---
+
+## Change Request 18 - Answers
+**Timestamp**: 2026-12-22T14:47:00Z
+**User Input**: "Both hands, animated (Recommended)"; "Auto-approve, bundle (Recommended)"
+**AI Response**: "CR18: a detailed Blender model of both forearms and hands (the dreamer's skin), rigged with finger bones; the right grips the flashlight, the left is free; both move with walking, running, climbing, crawling, mantling. Built on cr17-chase; released together as v2.11.0 when the user says so. Auto-approve."
+**Context**: Requirements (standard), code generation, build and test.
+
+---
+
+## Change Request 18 - Build and Test
+**Timestamp**: 2026-12-22T15:40:00Z
+**User Input**: (none - auto-approved)
+**AI Response**: "Hands built (26k triangles a hand, 34 bones, 2048 maps). GUT 206/206 (3956 asserts); coop_smoke host and guest PASS, no corrections; autopilot seed=3 from=3 WON with the chase (0 catches); seed=5 from=3 nights=4 WON through night 3, the chase and night 4. Stills: chase standing/running, climbing the net, digging a key."
+**Context**: CR18 complete; releasing CR17 + CR18 as v2.11.0 per the user's "merge it and push a release" and "bundle" choice.
+
+---

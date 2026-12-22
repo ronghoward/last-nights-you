@@ -3,9 +3,10 @@ extends Node
 ## godot --headless --path . res://tools/chase_pilot.tscn            a pilot sprints it, dodging crates, jumping barriers
 ## godot --headless --path . res://tools/chase_pilot.tscn -- lazy=1  the pilot walks: it should be caught, then sprint
 ## godot --path . res://tools/chase_pilot.tscn -- play=1             you play it
+## stand=1: the pilot stands still (it will be caught), for a look at your own hands
 ## Stills (with a window): -- out=/dir shots=4,20,52 saves out/chase-<seconds>.jpg (back=1 looks behind for 8 s)
 
-var options := {"lazy": "0", "play": "0", "out": "", "shots": "", "back": "0"}
+var options := {"lazy": "0", "play": "0", "out": "", "shots": "", "back": "0", "stand": "0"}
 var chase: Chase
 var _time := 0.0
 var _shots: Array[float] = []
@@ -48,6 +49,9 @@ func _process(delta: float) -> void:
 ## back=1 looks over its shoulder for the first 8 seconds.
 func _pilot(p: Player, delta: float) -> Dictionary:
 	var order := chase.bot(p, delta)
+	if options.stand == "1":
+		# stand=1: stand still in the hall (to look at your own hands).
+		return {"dir": Vector3.ZERO, "run": false, "crouch": false}
 	if options.back == "1" and _time < 8.0:
 		p.yaw = PI
 	if _lazy and chase.tries == 0:

@@ -263,6 +263,8 @@ func _take_night_shots() -> void:
 		_shot_once("gap_%s" % ("pit" if night.layout.gap_in(here, night.plan.size).deadly else "drop"))
 	if night.player.climbing:
 		_shot_once("climb")
+	if night.player.in_vent() and night.player.velocity.length() > 0.3:
+		_shot_once("vent")
 	if night.time > 25.0 and not shots_taken.has("map_%d" % night.run.night):
 		shots_taken["map_%d" % night.run.night] = true
 		night.hud.map.visible = true

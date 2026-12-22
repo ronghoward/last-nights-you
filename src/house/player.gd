@@ -387,7 +387,8 @@ var _dip_speed := 0.0
 var _fov_kick := 0.0
 var _shake := Vector2.ZERO
 var _sway := Vector2.ZERO
-var _arm: Node3D
+## Your forearms and hands in view (CR18).
+var arms: FirstPersonArms
 var _fall_speed := 0.0
 ## Horizontal speed this frame, for the bob.
 var _pace := 0.0
@@ -409,31 +410,19 @@ func _ready() -> void:
 	flashlight.calm = Store.settings.reduce_flashing
 	flashlight.position = Vector3(0.28, -0.26, -0.2)
 	camera.add_child(flashlight)
+	# A rubber torch, its lens glowing; it lives in your right hand (CR18).
 	var batch := MeshBatch.new()
-	# A rubber torch pointing ahead, its lens glowing.
-	batch.add(&"cylinder", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3(0.034, 0.2, 0.034)), Vector3(0, -0.08, -0.06)), Color(0.12, 0.12, 0.13), MeshBatch.Pattern.PLAIN)
-	batch.add(&"cylinder", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3(0.05, 0.06, 0.05)), Vector3(0, -0.08, -0.18)), Color(0.85, 0.2, 0.12))
-	batch.add(&"cylinder", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3(0.042, 0.01, 0.042)), Vector3(0, -0.08, -0.212)), Color(1.0, 0.95, 0.85), MeshBatch.Pattern.PLAIN, 1.6)
-	# Your own hand round the torch, and your bare forearm back to the elbow (CR15 D4:
-	# the dreamer's brown skin; the polo's short sleeve is out of sight).
-	var skin := Color(0.42, 0.27, 0.19)
-	batch.ball(Vector3(0.0, -0.105, 0.0), Vector3(0.085, 0.07, 0.09), skin)
-	for i in 4:
-		batch.add(&"cylinder", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3(0.019, 0.05, 0.019)), Vector3(-0.026 + i * 0.017, -0.095 + absf(i - 1.5) * 0.004, -0.04)), skin)
-	batch.add(&"cylinder", Transform3D(Basis(Vector3.BACK, 0.9) * Basis.from_scale(Vector3(0.02, 0.05, 0.02)), Vector3(-0.045, -0.085, 0.015)), skin)
-	var elbow := Vector3(0.16, -0.48, 0.55)
-	var wrist := Vector3(0.0, -0.14, 0.02)
-	var sleeve := elbow - wrist
-	var along := Basis(Quaternion(Vector3.UP, sleeve.normalized()))
-	batch.add(&"cylinder", Transform3D(along * Basis.from_scale(Vector3(0.062, 0.05, 0.062)), wrist + sleeve.normalized() * 0.03), skin)
-	batch.add(&"cylinder", Transform3D(along * Basis.from_scale(Vector3(0.07, sleeve.length(), 0.074)), wrist + sleeve * 0.5 + sleeve.normalized() * 0.04), skin.darkened(0.04))
+	batch.add(&"cylinder", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3(0.032, 0.15, 0.032)), Vector3(0, 0, -0.035)), Color(0.12, 0.12, 0.13), MeshBatch.Pattern.PLAIN)
+	batch.add(&"cylinder", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3(0.046, 0.05, 0.046)), Vector3(0, 0, -0.13)), Color(0.85, 0.2, 0.12))
+	batch.add(&"cylinder", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3(0.038, 0.01, 0.038)), Vector3(0, 0, -0.156)), Color(1.0, 0.95, 0.85), MeshBatch.Pattern.PLAIN, 1.6)
 	_torch_model = batch.commit()
 	_torch_model.layers = HouseBuilder.MOVING_LAYER
 	_torch_model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_arm = Node3D.new()
-	_arm.position = Vector3(0.42, -0.34, -0.72)
-	camera.add_child(_arm)
-	_arm.add_child(_torch_model)
+	# Your own forearms and hands (CR18), the torch in the right.
+	arms = FirstPersonArms.new()
+	arms.torch = _torch_model
+	camera.add_child(arms)
+	arms.add_child(_torch_model)
 	set_flashlight(false)
 	_wind = AudioStreamPlayer.new()
 	_wind.stream = Sound.stream(&"wind")
@@ -571,7 +560,7 @@ func anim() -> StringName:
 func set_flashlight(on: bool) -> void:
 	flashlight_on = on and battery.can_light()
 	flashlight.set_on(flashlight_on and not hidden)
-	_torch_model.visible = flashlight_on and not hidden
+	_torch_model.visible = not hidden
 
 
 func toggle_flashlight() -> void:
@@ -967,10 +956,47 @@ func _feel(delta: float) -> void:
 	_fov_kick = lerpf(_fov_kick, (7.0 if running and _pace > WALK else 0.0) * amount, 1.0 - exp(-delta * 4.0))
 	camera.fov = Store.settings.fov + _fov_kick
 	_apply_look()
-	# The torch hand lags behind the head and swings with the stride.
+	# The hands lag behind the head and swing with the stride.
 	_sway = _sway.lerp(Vector2(-strafe * 0.04, -_dip * 0.4), 1.0 - exp(-delta * 6.0))
-	_arm.position = Vector3(0.42 + _sway.x + sin(_stride * PI) * 0.012 * moving, -0.34 + _sway.y - absf(sin(_stride * PI)) * 0.018 * moving + idle * 0.6, -0.72)
-	_arm.rotation = Vector3(sin(_stride * TAU) * 0.04 * moving, 0.0, sin(_stride * PI) * 0.06 * moving)
+	_pose_arms(moving, idle)
+
+
+## Where your hands are (CR18), in the camera's space: the torch held out in the
+## right, the left loose; both pump when you run, reach when you climb, go down
+## flat when you crawl, mantle or ride.
+func _pose_arms(moving: float, idle: float) -> void:
+	arms.visible = not hidden
+	if hidden:
+		return
+	var swing := sin(_stride * PI)
+	var lift := absf(swing)
+	var sway := Vector3(_sway.x, _sway.y + idle * 0.6, 0.0)
+	var down := Basis(Vector3(0, 1, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1))
+	if in_vent() or in_slide() or _mantle_time >= 0.0:
+		# Palms down on the duct, the tube or the ledge, reaching ahead in turn.
+		var reach := sin(_time * 5.0) * 0.06 * float(in_vent() and velocity.length() > 0.2)
+		var low := -0.3 if not in_slide() else -0.34
+		var wide := 0.2 if not in_slide() else 0.33
+		arms.arrange(1, Vector3(wide, low, -0.5 - reach) + sway, Basis(Vector3.UP, 0.15) * down, Vector3(-0.15, -0.05, -1), 1.0)
+		arms.arrange(-1, Vector3(wide, low, -0.5 + reach) + sway, Basis(Vector3.UP, 0.15) * down, Vector3(-0.15, -0.05, -1), 0.15, 0.5)
+		return
+	if climbing != null:
+		# Hand over hand: palms to the rungs, fingers up.
+		var up := Basis(Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, -1, 0))
+		var phase := _time * 4.0 * clampf(absf(velocity.y), 0.0, 1.0)
+		for side in [1, -1]:
+			var reach := sin(phase + (0.0 if side > 0 else PI)) * 0.09
+			arms.arrange(side, Vector3(0.17, -0.02 + reach, -0.38) + sway, up, Vector3(-0.15, 0.85, -0.5), 1.0 if side > 0 else 0.6)
+		return
+	# Running pumps the arms; walking swings them a little.
+	var pump := (0.11 if running else 0.04) * moving
+	var torch_hand := Basis(Vector3.UP, 0.12) * Basis(Vector3.RIGHT, -0.58)
+	arms.arrange(1, Vector3(0.20 + swing * 0.012 * moving, -0.19 - lift * 0.018 * moving, -0.36 - swing * pump * 0.4) + sway,
+		torch_hand * Basis(Vector3.RIGHT, swing * 0.05 * moving), Vector3(-0.18, 0.12, -1), 1.0)
+	# The free hand hangs half turned, palm down and in, the back of it towards you.
+	var loose := Basis(Vector3.UP, -0.2) * Basis(Vector3.BACK, 0.8) * Basis(Vector3.RIGHT, -0.2 - (0.4 if running else 0.0) * moving)
+	arms.arrange(-1, Vector3(0.23, -0.27 + swing * pump * 0.6, -0.38 + swing * pump) + sway, loose, Vector3(-0.25, 0.2 + (0.4 if running else 0.0), -1),
+		0.3 + (0.45 if running else 0.0) * minf(moving, 1.0))
 
 
 ## The frame a jump was taken on holds the upward velocity; from the next
