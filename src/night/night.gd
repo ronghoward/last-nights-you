@@ -567,6 +567,8 @@ func _on_hideout_checking(hideout_id: int) -> void:
 		return
 	hideout.checked = true
 	hideout.breathing = true
+	if inside == hideout:
+		hud.flash_warning("It knows you are in here.")
 	get_tree().create_timer(TallOne.CHECK_TIME + 1.0).timeout.connect(func() -> void: hideout.breathing = false)
 
 

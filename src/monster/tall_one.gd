@@ -24,6 +24,8 @@ const CHECK_RANGE := 4.0
 const CHECK_TIME := 2.5
 const CHECK_EVERY := 40.0
 const HIDE_MEMORY := 30.0
+## Seconds after it last saw you that it still sees you slip into a hideout.
+const SAW_HIDE := 1.5
 ## It never sees from lower than this in the open, even running on all fours.
 const EYE_LEAST := 1.7
 ## A duct starts this far along a vent's path: before it, the path is still floor.
@@ -121,8 +123,6 @@ func setup(new_nav: NavGraph, new_layout: HouseLayout, new_memory: HabitMemory, 
 ## A noise a player made: Night forwards every Player.noise_made here.
 func hear(player_id: int, kind: StringName, at: Vector3, loudness: float) -> void:
 	_noises.append({"player_id": player_id, "kind": kind, "at": at, "loudness": loudness})
-	if kind == &"hide":
-		_hide_heard[player_id] = {"at": at, "time": time}
 
 
 func set_targets(new_targets: Dictionary) -> void:
@@ -209,6 +209,11 @@ func _sense() -> Dictionary:
 	for noise in _noises:
 		var at: Vector3 = noise.at
 		var straight := at.distance_to(position)
+		# It knows where you hid only if it saw you go in or heard the lid: a
+		# hideout entered out of its sight and hearing stays safe.
+		var saw_go_in: bool = noise.kind == &"hide" and time - float(_saw_at.get(noise.player_id, -INF)) < SAW_HIDE
+		if saw_go_in:
+			_hide_heard[noise.player_id] = {"at": at, "time": time}
 		if straight > noise.loudness * Senses.HEAR * Senses.LISTEN_BONUS * 2.0:
 			continue
 		var target: Dictionary = targets.get(noise.player_id, {})
@@ -219,6 +224,8 @@ func _sense() -> Dictionary:
 		var strength := Senses.hearing(position, at, noise.loudness, route, hiding, listening, in_vent)
 		if strength > 0.0:
 			heard.append({"player_id": noise.player_id, "at": at, "strength": strength, "kind": noise.kind})
+			if noise.kind == &"hide":
+				_hide_heard[noise.player_id] = {"at": at, "time": time}
 	_noises.clear()
 	var seen: Array = []
 	var beam_seen := {}
@@ -750,7 +757,9 @@ func _check_hideouts(delta: float) -> void:
 			continue
 		var heard: Dictionary = _hide_heard.get(id, {})
 		var recent := not heard.is_empty() and time - float(heard.time) < HIDE_MEMORY and (heard.at as Vector3).distance_to(spot) < 2.0
-		var remembered := int(target.get("hideout_id", -1)) in memory.hideouts_used and not _checked.has(int(target.get("hideout_id", -1)))
+		# A hiding place you used on other nights it looks in only while it is hunting you.
+		var hunting := brain.state in [MonsterBrain.State.INVESTIGATE, MonsterBrain.State.SEARCH, MonsterBrain.State.STALK, MonsterBrain.State.CHASE, MonsterBrain.State.CUT_OFF]
+		var remembered := hunting and int(target.get("hideout_id", -1)) in memory.hideouts_used and not _checked.has(int(target.get("hideout_id", -1)))
 		if recent or remembered:
 			var hideout_id: int = int(target.get("hideout_id", -1))
 			_checking = id
