@@ -4,6 +4,7 @@ extends Node
 ## godot --path . res://tools/night_jump.tscn -- night=2 seed=3
 ## The night starts with a real player at the keyboard; nothing drives it.
 ## Odd nights are the ball pit, even nights the waterpark (CR12).
+## -- chase=1 starts with the Screamer's chase instead, then the week goes on from night 4.
 
 var options := {"night": "2", "seed": "3"}
 var main: Main
@@ -25,6 +26,13 @@ func _ready() -> void:
 	main.new_week(int(options.seed))
 	await get_tree().create_timer(0.5).timeout
 	main.run.night = int(options.night)
+	if options.get("chase", "0") == "1":
+		# chase=1: straight into the Screamer's chase (CR17), as after night 3;
+		# its morning leads on to night 4 and the rest of the week.
+		main.run.night = Chase.AFTER_NIGHT + 1
+		main.start_chase()
+		print("night_jump: the Screamer's chase (seed %s), then night %d. Play it." % [options.seed, main.run.night])
+		return
 	main.start_night()
 	await get_tree().create_timer(0.5).timeout
 	if main.night == null:

@@ -1387,3 +1387,11 @@
 **Context**: CR18 complete; releasing CR17 + CR18 as v2.11.0 per the user's "merge it and push a release" and "bundle" choice.
 
 ---
+
+## Playtest
+**Timestamp**: 2026-12-22T15:55:00Z
+**User Input**: "launch the chase and the rest"
+**AI Response**: "Added chase=1 to tools/night_jump.gd (the chase, then its morning and night 4 onwards) and launched it."
+**Context**: Playtest of v2.11.0.
+
+---
