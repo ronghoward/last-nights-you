@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Last Night's You"
 config/description="Escape an endless ball pit haunted by the way you escaped it yesterday."
-config/version="2.10.0"
+config/version="2.11.0"
 run/main_scene="res://src/shell/main.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="LastNightsYou"
