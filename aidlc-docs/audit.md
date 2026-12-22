@@ -1291,3 +1291,11 @@
 **Context**: CR16 Build and Test complete; committed on branch cr16-screamer, not merged or released.
 
 ---
+
+## Release v2.10.0
+**Timestamp**: 2026-12-22T13:20:00Z
+**User Input**: "merge it an push a realese on github"
+**AI Response**: Merging `cr16-screamer` into `main`, bumping 2.9.0 -> 2.10.0, tagging v2.10.0, exporting macOS zip and Windows exe, creating the GitHub release, pushing.
+**Context**: OPERATIONS - release v2.10.0 (user instruction).
+
+---
