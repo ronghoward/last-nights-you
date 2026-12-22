@@ -1307,3 +1307,43 @@
 **Context**: User approval after the v2.10.0 release.
 
 ---
+
+## Launch
+**Timestamp**: 2026-12-22T13:35:00Z
+**User Input**: "launch it"
+**AI Response**: "Opened the released v2.10.0 Mac app (unzipped from build/macos/LastNightsYou.zip)."
+**Context**: Playtest launch.
+
+---
+
+## Change Request 17 - Request
+**Timestamp**: 2026-12-22T13:40:00Z
+**User Input**: "can you make a new level where i need to run from the monster we just created wit boss music and a very long hallway eventualy i will come to a dead end and watch the monster run into the wall revealing a dark void"
+**AI Response**: "Asked four questions: when, ending, danger, approval mode."
+**Context**: CR17 intake.
+
+---
+
+## Change Request 17 - Answers
+**Timestamp**: 2026-12-22T13:42:00Z
+**User Input**: "After night 3 (Recommended)"; "It falls into the void (Recommended)"; "Yes, restart the chase (Recommended)"; "Auto-approve (Recommended)"
+**AI Response**: "CR17: the Screamer chase. After escaping night 3, a long-hallway chase level with procedural boss music; the Screamer runs you down; at the dead end it charges past into the wall, the wall breaks onto a dark void and it falls in; music cuts, then the morning as usual. Caught: jumpscare, the chase restarts. Auto-approve."
+**Context**: Requirements (standard), workflow: requirements -> code generation -> build and test. Branch cr17-chase.
+
+---
+
+## Change Request 17 - Approval
+**Timestamp**: 2026-12-22T14:20:00Z
+**User Input**: "approve"
+**AI Response**: "Recorded. Finishing the autopilot check (night 3 -> chase -> night 4), then committing on cr17-chase."
+**Context**: CR17 Build and Test.
+
+---
+
+## Release v2.11.0 - Request
+**Timestamp**: 2026-12-22T14:30:00Z
+**User Input**: "merge it and push a release"
+**AI Response**: "Committing CR17; the merge and release (v2.11.0) follow once the running autopilot check (night 3 -> chase -> night 4) passes."
+**Context**: OPERATIONS - release v2.11.0 (user instruction).
+
+---

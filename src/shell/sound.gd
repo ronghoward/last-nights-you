@@ -71,8 +71,13 @@ func set_mood(mood: StringName) -> void:
 	danger = 0.0
 	muffle = 0.0
 	_finish_synthesis()
-	_music.stream = _streams[&"title" if mood == &"title" else &"drone"]
-	_music.volume_db = -9.0 if mood == &"title" else -13.0
+	# Silence (CR17): the music stops dead, as when the wall comes down.
+	if mood == &"silence":
+		_music.stop()
+		_dread.stop()
+		return
+	_music.stream = _streams[&"title" if mood == &"title" else (&"boss" if mood == &"boss" else &"drone")]
+	_music.volume_db = -9.0 if mood == &"title" else (-5.0 if mood == &"boss" else -13.0)
 	_music.pitch_scale = 1.12 if mood == &"alarm" else 1.0
 	_music.play()
 	if mood == &"title":
@@ -142,7 +147,7 @@ func _variant(id: StringName) -> StringName:
 
 
 func _process(delta: float) -> void:
-	var target := linear_to_db(clampf(danger, 0.0001, 1.0)) - 1.0 if _mood != &"title" else -80.0
+	var target := linear_to_db(clampf(danger, 0.0001, 1.0)) - 1.0 if _mood not in [&"title", &"silence"] else -80.0
 	_dread.volume_db = move_toward(_dread.volume_db, maxf(target, -80.0), delta * 60.0)
 	_dread.pitch_scale = lerpf(0.85, 1.6, clampf(danger, 0.0, 1.0))
 	_muffled = move_toward(_muffled, clampf(muffle, 0.0, 1.0), delta * 3.0)

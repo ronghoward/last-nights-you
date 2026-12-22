@@ -94,6 +94,12 @@ func _physics_process(delta: float) -> void:
 				print("night %d escaped in %s, %d keys, %d falls, %d climbs, %d vents, %d rooms built" % [number, UiKit.time_text(stats.time), stats.keys, stats.deaths, climbs, vents, built.builder.built_count()])
 				climbs = 0
 				vents = 0)
+	# CR17: the Screamer's chase after night 3; its own bot runs it.
+	if main.chase and not main.chase.driver.is_valid():
+		var chase := main.chase
+		chase.driver = chase.bot
+		chase.player.driver = chase.bot
+		chase.finished.connect(func() -> void: print("chase after night %d: through the wall after %d catches" % [main.run.nights_survived(), chase.tries]))
 	if night == null and main.screen and not shots_taken.has(main.screen):
 		shots_taken[main.screen] = true
 		_handle_screen()

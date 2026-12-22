@@ -18,6 +18,8 @@ var run: RunState
 var night: Night
 var title: TitleScreen
 var screen: Control
+## The Screamer's chase after night 3 (CR17), while it runs.
+var chase: Chase
 ## Notices about the game itself, for the Tall One's lines (whole session).
 var meta := MetaWatcher.new()
 ## Co-op (unit 4): the live session, from the CoopPanel until it ends. Null in
@@ -403,6 +405,23 @@ func _start_coop_night(new_mode: Night.Mode) -> void:
 	_lift_curtain()
 
 
+## The Screamer's chase (CR17): solo only, straight after night 3. Its end is
+## the morning, as the night's would have been.
+func start_chase(gained := 0) -> void:
+	_clear_night()
+	_clear_screen()
+	chase = Chase.new()
+	chase.process_mode = Node.PROCESS_MODE_PAUSABLE
+	chase.gentle = run.gentle
+	chase.calm = Store.settings.reduce_flashing
+	chase.finished.connect(func() -> void:
+		await _drop_curtain(Color(0.0, 0.0, 0.0), 1.2)
+		show_morning(gained))
+	add_child(chase)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_lift_curtain()
+
+
 func show_morning(gained := 0) -> void:
 	_clear_night()
 	Sound.set_mood(&"title")
@@ -419,7 +438,7 @@ func open_settings() -> void:
 
 
 func pause() -> void:
-	if night != null and not night.over:
+	if (night != null and not night.over) or chase != null:
 		get_tree().paused = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_open_overlay(Screens.pause({"resume": unpause, "settings": open_settings, "quit": func() -> void:
@@ -434,7 +453,7 @@ func pause() -> void:
 func unpause() -> void:
 	_close_overlay()
 	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if night != null else Input.MOUSE_MODE_VISIBLE
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if night != null or chase != null else Input.MOUSE_MODE_VISIBLE
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -481,6 +500,9 @@ func _on_escaped(stats: NightStats) -> void:
 	Store.save_run(run)
 	Store.note_progress(run.nights_survived(), won)
 	await _drop_curtain(Color(1.0, 0.95, 0.84) if not Store.settings.reduce_flashing else Color(0.01, 0.015, 0.05), 0.9)
+	if Chase.follows(run.nights_survived(), session != null):
+		start_chase(gained)
+		return
 	if won:
 		_clear_night()
 		Sound.set_mood(&"title")
@@ -685,6 +707,10 @@ func _sync_title_menu() -> void:
 
 func _clear_night() -> void:
 	get_tree().paused = false
+	if chase:
+		chase.remove_from_group(&"sound_space")
+		chase.queue_free()
+		chase = null
 	if night:
 		night.remove_from_group(&"sound_space")
 		night.queue_free()

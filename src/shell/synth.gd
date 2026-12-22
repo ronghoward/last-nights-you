@@ -60,6 +60,7 @@ static func all() -> Dictionary[StringName, AudioStreamWAV]:
 	made[&"joint_crack"] = _wav(_joint_crack(rng))
 	made[&"roar"] = _wav(_roar(rng))
 	made[&"wail"] = _wav(_wail(rng))
+	made[&"boss"] = _wav(_boss(rng), true)
 	made[&"sniff"] = _wav(_sniff(rng))
 	made[&"slide_rush"] = _wav(_slide_rush(rng), true)
 	made[&"splash"] = _wav(_splash(rng))
@@ -561,6 +562,55 @@ static func _wail(rng: RandomNumberGenerator) -> PackedFloat32Array:
 		var voice := sin(phase) * 0.5 + sin(phase * 2.0) * 0.32 + sin(phase * 3.0) * 0.22 + sin(phase * 4.0 + 0.6) * 0.12 + sin(phase * 6.0) * 0.06
 		var swell := minf(1.0, t * 10.0) * pow(1.0 - whole, 0.6)
 		out[i] = clampf((voice * (0.8 + 0.2 * sin(throat)) + air * (0.5 + 0.4 * whole) + sin(throat) * 0.18) * swell, -0.98, 0.98)
+	return out
+
+
+## The chase music (CR17): 150 beats a minute in D minor, four bars that loop.
+## A kick on every beat, a snare on two and four, hats on the off-beats, a
+## distorted sixteenth-note bass, a brass stab on each bar and strings
+## trembling a falling line over it all.
+static func _boss(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	const BEAT := 0.4
+	const ROOTS: Array[float] = [73.42, 73.42, 58.27, 65.41]
+	const LINE: Array[float] = [587.33, 698.46, 659.26, 554.37, 587.33, 440.0, 466.16, 554.37]
+	var out := _buffer(BEAT * 16.0)
+	var bass := 0.0
+	var lead := [0.0, 0.0, 0.0]
+	var last_noise := 0.0
+	for i in out.size():
+		var t := float(i) / RATE
+		var beat := int(t / BEAT)
+		var in_beat := t - beat * BEAT
+		var bar := beat / 4
+		var sixteenth := int(t / (BEAT / 4.0))
+		var in_sixteenth := t - sixteenth * BEAT / 4.0
+		var noise := rng.randf_range(-1.0, 1.0)
+		# Kick: a falling thump on every beat.
+		var kick := sin(TAU * (45.0 * in_beat + 3.0 * (1.0 - exp(-30.0 * in_beat)))) * exp(-9.0 * in_beat)
+		# Snare on two and four.
+		var snare := 0.0
+		if beat % 2 == 1:
+			snare = noise * exp(-14.0 * in_beat) * 0.45 + sin(TAU * 185.0 * in_beat) * exp(-20.0 * in_beat) * 0.3
+		# Hats on the off-beats, bright: the noise's own edge.
+		var off := in_beat - BEAT / 2.0
+		var hat := (noise - last_noise) * exp(-60.0 * off) * 0.12 if off >= 0.0 else 0.0
+		last_noise = noise
+		# Bass: sixteenths on the bar's root, jumping the octave.
+		var root: float = ROOTS[bar % 4]
+		bass += (root * (2.0 if sixteenth % 4 == 2 else 1.0)) / RATE
+		var saw := fmod(bass, 1.0) * 2.0 - 1.0
+		var low := clampf(saw * exp(-7.0 * in_sixteenth) * 1.8, -0.7, 0.7)
+		# Brass stab on each bar's downbeat.
+		var in_bar := t - bar * BEAT * 4.0
+		var stab := signf(sin(TAU * root * 2.0 * in_bar)) * exp(-3.5 * in_bar) * 0.12
+		# Strings: three detuned voices, trembling.
+		var note: float = LINE[int(t / (BEAT * 2.0)) % 8]
+		var strings := 0.0
+		for v in 3:
+			lead[v] = fmod(lead[v] + note * (1.0 + 0.004 * (v - 1)) / RATE, 1.0)
+			strings += (lead[v] * 2.0 - 1.0)
+		strings *= 0.06 * (0.6 + 0.4 * sin(TAU * 12.0 * t))
+		out[i] = clampf((kick * 0.9 + snare + hat + low * 0.5 + stab + strings) * 0.8, -0.98, 0.98)
 	return out
 
 
