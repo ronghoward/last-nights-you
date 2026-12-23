@@ -1411,3 +1411,19 @@
 **Context**: Bug fix on branch fix-hiding.
 
 ---
+
+## Playtest request
+**Timestamp**: 2026-12-23T00:00:00Z
+**User Input**: "test new level"
+**AI Response**: "Launched night_jump chase=1 from branch fix-hiding: the Screamer's chase, then night 4 onward with the hiding fix."
+**Context**: Playtest of CR17 chase plus the hiding fix (not merged)
+
+---
+
+## Release request
+**Timestamp**: 2026-12-23T00:10:00Z
+**User Input**: "tag and push a new release"
+**AI Response**: "Merging fix-hiding into main, bumping to v2.11.1, exporting Mac and Windows builds, tagging, pushing and creating the GitHub release."
+**Context**: Patch release - hiding fix plus night_jump chase=1 tool
+
+---
