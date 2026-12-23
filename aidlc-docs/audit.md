@@ -1395,3 +1395,35 @@
 **Context**: Playtest of v2.11.0.
 
 ---
+
+## Bug report
+**Timestamp**: 2026-12-22T16:10:00Z
+**User Input**: "i keep getting caught even tho im hiding fix that"
+**AI Response**: "Investigating catches while hidden."
+**Context**: Playtest bug (v2.11.0 build from night_jump chase=1, night 4+).
+
+---
+
+## Bug fix - hiding
+**Timestamp**: 2026-12-22T16:30:00Z
+**User Input**: (follows "i keep getting caught even tho im hiding fix that")
+**AI Response**: "Cause: TallOne.hear() recorded every hide noise as known, at any distance, so for 30 s any pass within 4 m of the hideout opened it and caught you. Fix: it knows you hid only if it heard the hide noise (Senses.hearing, in _sense) or saw you within 1.5 s of going in; hideouts remembered from past nights are checked only while it is hunting (investigate, search, stalk, chase, cut off), not while roaming; a warning shows when it starts opening yours. GUT 209/209 (3 new tests)."
+**Context**: Bug fix on branch fix-hiding.
+
+---
+
+## Playtest request
+**Timestamp**: 2026-12-23T00:00:00Z
+**User Input**: "test new level"
+**AI Response**: "Launched night_jump chase=1 from branch fix-hiding: the Screamer's chase, then night 4 onward with the hiding fix."
+**Context**: Playtest of CR17 chase plus the hiding fix (not merged)
+
+---
+
+## Release request
+**Timestamp**: 2026-12-23T00:10:00Z
+**User Input**: "tag and push a new release"
+**AI Response**: "Merging fix-hiding into main, bumping to v2.11.1, exporting Mac and Windows builds, tagging, pushing and creating the GitHub release."
+**Context**: Patch release - hiding fix plus night_jump chase=1 tool
+
+---

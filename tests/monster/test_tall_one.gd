@@ -40,6 +40,7 @@ func test_it_checks_a_hideout_and_marks_it() -> void:
 	# It only checks where it heard you hide (HD1) or where it remembers you
 	# from past nights (M3): a fresh memory needs the noise.
 	tall.hear(0, &"hide", spot, 1.0)
+	tall._sense()
 	tall._check_hideouts(0.0)
 	assert_eq(tall._checking, 0, "it starts checking")
 	assert_true(tall.memory.was_checked(int(piece.id)), "the mark is learned (HD4)")
@@ -58,6 +59,7 @@ func test_it_only_checks_each_hideout_once_per_night() -> void:
 	var target := _target(spot, Player.HIDDEN_FLAG, spot, int(piece.id))
 	tall.set_targets({0: target})
 	tall.hear(0, &"hide", spot, 1.0)
+	tall._sense()
 	tall._check_hideouts(0.0)
 	assert_eq(tall._checking, 0)
 	for i in int(TallOne.CHECK_TIME / 0.05) + 2:
@@ -65,8 +67,61 @@ func test_it_only_checks_each_hideout_once_per_night() -> void:
 	# Even with the cooldown gone, tonight's mark keeps it away (HD5).
 	tall.time = TallOne.CHECK_EVERY + 1.0
 	tall.hear(0, &"hide", spot, 1.0)
+	tall._sense()
 	tall._check_hideouts(0.0)
 	assert_eq(tall._checking, 0, "not again tonight (HD5)")
+
+
+## The bug from the playtest: hiding where it could neither see nor hear you
+## must be safe, even when it wanders right past (HD1).
+func test_a_hideout_entered_out_of_its_hearing_is_safe() -> void:
+	var tall := _tall()
+	var piece := _hideout(tall)
+	var spot: Vector3 = piece.pos
+	tall.position = spot + Vector3(60.0, 0.0, 60.0)
+	tall.present = true
+	watch_signals(tall)
+	tall.set_targets({0: _target(spot, Player.HIDDEN_FLAG, spot, int(piece.id))})
+	tall.hear(0, &"hide", spot, 1.0)
+	tall._sense()
+	# It wanders over to the very spot a few seconds later.
+	tall.time = 5.0
+	tall.position = spot + Vector3(2.0, 0.0, 0.0)
+	for i in 100:
+		tall._check_hideouts(0.05)
+	assert_eq(tall._checking, -1, "it never knew you hid")
+	assert_signal_not_emitted(tall, "caught_player")
+
+
+func test_it_sees_you_slip_into_a_hideout() -> void:
+	var tall := _tall()
+	var piece := _hideout(tall)
+	var spot: Vector3 = piece.pos
+	tall.position = spot + Vector3(60.0, 0.0, 60.0)
+	tall.present = true
+	tall.set_targets({0: _target(spot, Player.HIDDEN_FLAG, spot, int(piece.id))})
+	tall._saw_at[0] = tall.time
+	tall.hear(0, &"hide", spot, 1.0)
+	tall._sense()
+	tall.position = spot + Vector3(2.0, 0.0, 0.0)
+	tall._check_hideouts(0.0)
+	assert_eq(tall._checking, 0, "it watched you go in")
+
+
+func test_it_looks_in_old_hiding_places_only_while_hunting() -> void:
+	var tall := _tall()
+	var piece := _hideout(tall)
+	var spot: Vector3 = piece.pos
+	tall.memory.hideouts_used[int(piece.id)] = 2
+	tall.position = spot + Vector3(2.0, 0.0, 0.0)
+	tall.present = true
+	tall.set_targets({0: _target(spot, Player.HIDDEN_FLAG, spot, int(piece.id))})
+	tall.brain.state = MonsterBrain.State.ROAM
+	tall._check_hideouts(0.0)
+	assert_eq(tall._checking, -1, "wandering past, it leaves it alone")
+	tall.brain.state = MonsterBrain.State.SEARCH
+	tall._check_hideouts(0.0)
+	assert_eq(tall._checking, 0, "searching for you, it looks")
 
 
 func test_a_checked_hideout_shows_fingers_across_nights() -> void:
